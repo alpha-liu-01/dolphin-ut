@@ -34,6 +34,11 @@ const Config::Info<std::string> UT_GPU_DRIVER{{Config::System::Main, "UbuntuTouc
 
 // The name the stand-in libvndksupport.so loads from the driver's folder (ut/vkdriver).
 constexpr const char* DRIVER_FILE = "vulkan.adreno.so";
+// The built-in Linux Turnip (stage 7, ut/mesa): its id cannot be an installed package's folder,
+// whose names MakeId keeps to letters, digits, '.', '-' and '_'.
+constexpr const char* BUILTIN_TURNIP_ID = "@turnip";
+// Qualcomm's GPU device: Turnip runs on Adreno GPUs only, through this kernel driver (KGSL).
+constexpr const char* KGSL_DEVICE = "/dev/kgsl-3d0";
 // Packages are a driver and the libraries it needs; anything bigger is not one.
 constexpr u64 MAX_FILE_SIZE = 256 * 1024 * 1024;
 
@@ -48,6 +53,38 @@ std::string DriversFolder()
 std::string ShimFolder()
 {
   return File::GetExeDirectory() + "/lib/hybris";
+}
+
+// The click's lib/turnip (ut/click/build-click.sh): the driver, its manifest (icd.json), the
+// Khronos loader (libvulkan.so.1) and meta.json for this page.
+std::string BuiltinTurnipFolder()
+{
+  return File::GetExeDirectory() + "/lib/turnip";
+}
+
+// Why the built-in Turnip cannot be used here, or "" if it can.
+std::string BuiltinTurnipProblem()
+{
+  const std::string folder = BuiltinTurnipFolder();
+  if (!File::Exists(folder + "/libvulkan.so.1") || !File::Exists(folder + "/icd.json"))
+    return "this build of Dolphin has no built-in Turnip";
+  if (!File::Exists(KGSL_DEVICE))
+    return "this phone has no Adreno GPU";
+  return {};
+}
+
+// The built-in Turnip is not loaded through libhybris: Dolphin opens the Khronos loader by its
+// path (LIBVULKAN_PATH, VulkanLoader.cpp), and the loader finds only this driver (VK_DRIVER_FILES).
+bool UseBuiltinTurnip(std::string* error)
+{
+  *error = BuiltinTurnipProblem();
+  if (!error->empty())
+    return false;
+  const std::string folder = BuiltinTurnipFolder();
+  setenv("LIBVULKAN_PATH", (folder + "/libvulkan.so.1").c_str(), 1);
+  setenv("VK_DRIVER_FILES", (folder + "/icd.json").c_str(), 1);
+  unsetenv("VK_ADD_DRIVER_FILES");
+  return true;
 }
 
 // A folder name from the package's name and version (letters, digits, '.', '-', '_').
@@ -94,14 +131,16 @@ QVariantMap ReadMetadata(const QString& folder)
 
 std::string GpuDrivers::ApplyAtStart()
 {
-  std::string folder;
+  // Only the choice below decides which Vulkan library Dolphin opens.
+  unsetenv("LIBVULKAN_PATH");
+
+  std::string choice;  // an id, or (development builds) a driver folder
 #ifdef DOLPHIN_UT_DEV_TOOLS
-  // Development builds only (stage 7): a test may force a driver folder.
+  // Development builds only (stage 7): a test may force a driver folder, or "@turnip".
   if (const char* from_environment = std::getenv("DOLPHIN_UT_GPU_DRIVER");
       from_environment && *from_environment)
   {
-    folder = from_environment;
-    s_active = QString::fromStdString(folder);
+    choice = from_environment;
   }
   else
 #endif
@@ -109,15 +148,25 @@ std::string GpuDrivers::ApplyAtStart()
     // Dolphin's config system starts later (UICommon::Init), so read its file directly.
     Common::IniFile ini;
     ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));
-    std::string id;
-    ini.GetIfExists("UbuntuTouch", "GpuDriver", &id);
-    if (id.empty())
-      return {};
-    folder = DriversFolder() + id;
-    s_active = QString::fromStdString(id);
+    ini.GetIfExists("UbuntuTouch", "GpuDriver", &choice);
   }
+  if (choice.empty())
+    return {};
+  s_active = QString::fromStdString(choice);
 
   std::string error;
+  if (choice == BUILTIN_TURNIP_ID)
+  {
+    if (!UseBuiltinTurnip(&error))
+    {
+      s_active.clear();
+      s_active_error = QString::fromStdString(error);
+      return "GPU driver: the built-in Turnip is not in use, " + error;
+    }
+    return "GPU driver: the built-in Turnip (" + BuiltinTurnipFolder() + "), in use";
+  }
+
+  const std::string folder = choice.starts_with('/') ? choice : DriversFolder() + choice;
   if (!VulkanDriver::Use(folder, ShimFolder(), &error))
   {
     s_active.clear();
@@ -139,6 +188,20 @@ QString GpuDrivers::GetFolder() const
 QVariantList GpuDrivers::GetDrivers() const
 {
   QVariantList drivers;
+  // The built-in Turnip first, on phones with an Adreno GPU.
+  if (BuiltinTurnipProblem().empty())
+  {
+    const QVariantMap meta = ReadMetadata(QString::fromStdString(BuiltinTurnipFolder()));
+    drivers.append(QVariantMap{
+        {QStringLiteral("id"), QString::fromLatin1(BUILTIN_TURNIP_ID)},
+        {QStringLiteral("name"),
+         meta.value(QStringLiteral("name"), QStringLiteral("Mesa Turnip (built in)"))},
+        {QStringLiteral("driverVersion"), meta.value(QStringLiteral("driverVersion"))},
+        {QStringLiteral("vendor"), meta.value(QStringLiteral("vendor"))},
+        {QStringLiteral("description"), meta.value(QStringLiteral("description"))},
+        {QStringLiteral("builtin"), true},
+    });
+  }
   const QDir folder(GetFolder());
   for (const QString& id : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
   {
@@ -153,6 +216,7 @@ QVariantList GpuDrivers::GetDrivers() const
         {QStringLiteral("vendor"), meta.value(QStringLiteral("vendor"))},
         {QStringLiteral("author"), meta.value(QStringLiteral("author"))},
         {QStringLiteral("description"), meta.value(QStringLiteral("description"))},
+        {QStringLiteral("builtin"), false},
     });
   }
   return drivers;
@@ -300,7 +364,8 @@ void GpuDrivers::select(const QString& id)
 
 bool GpuDrivers::remove(const QString& id)
 {
-  if (id.isEmpty() || id.contains(u'/') || id.startsWith(u'.'))
+  // Only installed packages: not the built-in Turnip, nothing outside the drivers folder.
+  if (id.isEmpty() || id.contains(u'/') || id.startsWith(u'.') || id.startsWith(u'@'))
     return false;
   if (GetSelected() == id)
   {

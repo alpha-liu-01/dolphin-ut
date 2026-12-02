@@ -4,6 +4,7 @@
 // NAME: details (needs GAME_PATH), folders, picker, developer, controllers, gcport, wiimote,
 // mapping-gc, mapping-wii, settings:<MENU TAG>, game-settings (--test-arg GAMEID),
 // settings-roundtrip, file-picker, import, userdata, paths-roundtrip, sd-roundtrip, gpu-drivers,
+// gpu-builtin (stage 7: the built-in Turnip listed, not removable, chosen),
 // gpu-roundtrip (--test-arg ZIP; ZIP.nometa.zip is the failure case), hotkeys,
 // remaining-roundtrip, hotkeys-map, log-sync, settings-tap:MENU (--test-arg ROW) (stage 6.2);
 // wii, wii-roundtrip (stage 6.3); cheats-roundtrip, riivolution, convert, convert-run (stage 6.4);
@@ -72,6 +73,14 @@ Window {
             else if (page === "import") stack.push(base + "ImportPage.qml")
             else if (page === "userdata") stack.push(base + "UserDataPage.qml")
             else if (page === "gpu-drivers") stack.push(base + "GpuDriversPage.qml")
+            else if (page === "gpu-builtin") {
+                // Stage 7: the built-in Turnip is listed first, cannot be removed, and can be chosen.
+                console.log("GPU drivers " + JSON.stringify(gpuDrivers.drivers))
+                console.log("GPU remove built-in: " + gpuDrivers.remove("@turnip"))
+                gpuDrivers.select("@turnip")
+                console.log("GPU active '" + gpuDrivers.active + "' error '" + gpuDrivers.activeError + "' selected '" + gpuDrivers.selected + "'")
+                stack.push(base + "GpuDriversPage.qml")
+            }
             else if (page === "gpu-roundtrip") {
                 // Stage 4: install the driver package --test-arg ZIP and choose it (as the page does),
                 // list; then the

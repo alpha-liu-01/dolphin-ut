@@ -12,6 +12,7 @@ Added 2026-11-17 (the user): work around the first OpenStore release, some of it
 | OpenStore submission's decisions (name, maintainer, title, screenshots, a pushed commit) | the release | the user's (stage 5) |
 | RetroAchievements' on-screen tests | when a tester is found | deferred (6.7) |
 | Whether the installed click leaves itself out of "Send to Another App" | with the next click build | open (6.5) |
+| A Linux (glibc) Turnip, as UTDeck uses, shipped as a built-in driver choice | 2026-12-01 (the user) | in both clicks; checked over adb on the stone (below); on-screen test S7-M10 pending |
 
 ## The in-game menu button
 
@@ -241,3 +242,119 @@ Wind Waker is in `Documents/Dolphin/Games`.
 **S7-M8. A game.** Tap Wind Waker. Does it start within a few seconds, with picture and sound? After it loses the GPU on Vulkan (about 10 s in, as on the Redmi): does it restart by itself on OpenGL ES, with the yellow note, and play on? Then, in its game settings (long press → Edit Game Settings), choose OpenGL ES as the video backend and start it again: does it play without the restart?
 
 **S7-M9. Leaving.** In the game: Menu → Exit Emulation. Back at the library? Close the app from the app switcher (swipe up): does it close, and open again normally?
+
+## A Linux Turnip instead of the Android one (a test, 2026-12-01)
+
+The question (the user): can Dolphin use a Linux (glibc) build of Turnip, like UTDeck's, instead of an Android build loaded through libhybris (stage 4)?
+
+### How Dolphin reaches it, with no code change
+
+Dolphin opens `libvulkan.so.1` by name (`VulkanLoader.cpp`). On the stone that name finds libhybris' Vulkan library, which runs Android's loader and the driver (the vendor's, or an Android Turnip through the stand-in `libvndksupport.so`). For the test, the Khronos loader's folder comes first in `LD_LIBRARY_PATH`, so the same `dlopen` finds the Khronos loader, and `VK_DRIVER_FILES` names the driver. Nothing of libhybris is in the Vulkan path then. Qt's own drawing still goes through libhybris' EGL, in the same process.
+
+The driver and the loader are UTDeck's, already on the stone: `utdeck-probe/wine/runtime-11.16-20261129.7/lib/gpu/` (`loader/libvulkan.so.1`, `vulkan/icd.json`, `vulkan/libvulkan_freedreno.so`). It is Mesa 26.3.1 with the Droidian patch that presents through `android_wlegl` gralloc buffers on Lomiri, and UTDeck's patches 0001-0007 (among them: a GPU priority Vulkan apps can ask for, one kernel submission per command buffer, calibrated timestamps). The Android Turnip for comparison is stage 4's, v26.0.0 R8. The Dolphin build is the development build of this tree (`2609-278`), the same for all three drivers.
+
+### The runs
+
+`ut/phone-debug/vkdrv-ab.sh` runs each game from its save state in slot 1 for 60 s through `bench.sh` (stage 4: mean speed and fps from 10 s on, clocks), on each of the three drivers, and adds the process's CPU use from 15 s to the end, the driver it had mapped (read from `/proc/PID/maps` while the game runs: Dolphin unloads a Linux driver when the game stops, while libhybris keeps its libraries mapped), and the lost-GPU alerts. Then Wind Waker boots without a state on each driver for 40 s. Dual core, CPU boost 1024, screen on, phone charging, one run each.
+
+A game's own settings override the command line: the test user folder keeps Wind Waker on OpenGL ES (`GameSettings/GZLP01.ini`), and the first round ran it there on every driver. The script now sets such a file aside for the test, puts it back at the end, and writes the backend that ran into each line. The Wind Waker rows below are from the second round, on Vulkan.
+
+| Game | System driver (V@530, through libhybris) | Android Turnip R8 (libhybris + shim) | **Linux Turnip 26.3.1** (Khronos loader) |
+| --- | --- | --- | --- |
+| Need for Speed: Most Wanted (race) | 93 %, 30.6 fps; CPU 144 % of a core; GPU 665 MHz, 63 % busy | 95 %, 31.9 fps; 138 %; 682 MHz, 68 % | 92 %, 30.0 fps; 135 %; 665 MHz, 65 % |
+| Wind Waker (save state 1) | 100 %, 29.9 fps; 44 %; 385 MHz, 41 % | 100 %, 30.0 fps; 53 %; 380 MHz, 37 % | 100 %, 29.9 fps; 45 %; 380 MHz, 34 % |
+| Newer SMB (in a level) | 100 %, 59.9 fps; 115 %; 682 MHz, 63 % | 100 %, 59.9 fps; 109 %; 700 MHz, 59 % | 100 %, 59.8 fps; **101 %**; 663 MHz, 55 % |
+| Wind Waker booting (title screen, 40 s) | **lost the GPU** (11 alerts), restarted on OpenGL ES, as in stage 4 | no alert, Vulkan | **no alert, Vulkan** |
+
+Screen captures on the Linux Turnip (`mirscreencast`): Wind Waker's title screen (the scene that loses the GPU on the system driver) and a Need for Speed race, both drawn correctly, with the overlay and the touch controls.
+
+Reading them:
+- **It works with no code change**: the driver loads, presents on Lomiri and draws correctly; no errors in the logs beyond a pipeline cache made by another driver ("Incorrect UUID", rebuilt, as after any driver change).
+- **On par**: speed and fps equal the other two drivers within the run-to-run spread (Need for Speed varied 91-98 % between drivers in stage 4 too). CPU use is equal or slightly lower (Newer SMB 101 % against 109-115 %); GPU load is about the same. One run each, so small differences are not significant.
+- **Like the Android Turnip, it runs Wind Waker's title screen**, which hangs the system driver.
+
+### What shipping it would take (as written before the decision)
+
+- **Choosing it in the app.** `LD_LIBRARY_PATH` is read when the process starts, so the app cannot switch to it by setting that variable itself. A small host-side change in `VulkanLoader.cpp` (Ubuntu Touch only) would open the bundled Khronos loader by its path and set `VK_DRIVER_FILES` when this driver is chosen. It touches only which host GPU driver is loaded, not the emulated console.
+- **The GPU Driver page** offers Android zips (`vulkan.adreno.so`, `meta.json`). A Linux driver would be a built-in entry, or a second kind of package.
+- **Size:** about 16 MB (driver and loader) in each click (2.x: 14.0 MB now; 1.x: 33.7 MB).
+- **24.04-1.x:** that system's `libvulkan.so.1` is already the Khronos loader, with no driver. A Linux Turnip would work there without libhybris' Vulkan, its Wayland plugin or the shim's `DOLPHIN_UT_VK_SYSTEM_DIR`. The 1.x click keeps those for the phone's own driver (and non-Adreno phones).
+- **Gained over the Android Turnip:** no libhybris in the Vulkan path (no shim, no `HYBRIS_*` settings); the driver builds come from UTDeck's `tools/mesa-build` (newer Mesa, our patches), instead of third-party Android builds; Dolphin could ask for a low GPU priority (`VK_KHR_global_priority`, patch 0001), so Lomiri stays responsive while a game keeps the GPU busy.
+- **Not tested yet:** a long run (heat, stability), the Nothing Phone (1) (Adreno 642L; UTDeck runs its Turnip there), the picture's smoothness judged by eye, rotation and swapchain re-creation, and a suspend/resume of the app.
+
+## The built-in Linux Turnip (2026-12-01)
+
+The user's decision after the test above: ship it as a built-in driver choice. The system driver stays the default.
+
+### What the clicks carry
+
+Both clicks (24.04-2.x and 1.x) have `lib/turnip/`:
+
+| File | What |
+| --- | --- |
+| `libvulkan_freedreno.so` | Mesa Turnip 26.3.1 (15.2 MB), built by `ut/mesa/build-turnip.sh` |
+| `icd.json` | its Vulkan manifest, with the library given relative to the manifest |
+| `libvulkan.so.1` | the Khronos loader, Ubuntu noble's `libvulkan1` 1.3.275 (byte-identical to UTDeck's) |
+| `meta.json` | name, version and description for the GPU Driver page |
+| `BUILD-INFO` | source, commit, patches, loader package, checksums |
+
+And `licenses/mesa/license.rst`, `licenses/vulkan-loader/copyright`. The loader is outside `lib/aarch64-linux-gnu` (first in `LD_LIBRARY_PATH`), so it never takes the place of the phone's `libvulkan.so.1` for the other drivers. The clicks grew from 14.0 to 17.3 MB (2.x) and from 33.7 to 37.0 MB (1.x).
+
+### How it is built (`ut/mesa/`)
+
+- **`build-turnip.sh`:** fetches Mesa's tag `mesa-26.3.1` (shallow, into `build-ut/mesa-src`), checks it is commit `fec8830e9c`, applies `ut/mesa/patches/`, and builds only the Vulkan driver in the container `dolphin-ut-mesa` (made from `ut/mesa/Dockerfile` the first time). It also downloads `libvulkan1` with its version and SHA-256 pinned. The result is `build-ut/turnip/`, which `build-click.sh` now requires.
+- **Options, as UTDeck's build:** Vulkan only (`-Dvulkan-drivers=freedreno`), KGSL only, Wayland only, no LLVM, no driconf (`-Dxmlconfig=disabled`). The driver links only `libz`, `libzstd`, `libwayland-client`, `libstdc++`, `libm`, `libgcc_s` and `libc`, which both releases have.
+- **Patches, from UTDeck's `tools/mesa-build/patches-26.3`** (the ones for the Vulkan driver and its presentation):
+
+  | Patch | What it does |
+  | --- | --- |
+  | 0000 (Droidian, panxiao81) | Presents through `android_wlegl` gralloc buffers |
+  | 0001 | Passes Vulkan's queue priority to KGSL |
+  | 0002 | One KGSL submission per command buffer |
+  | 0005 | Only RGBA formats on `android_wlegl` |
+  | 0007 | GPU timestamps for calibrated timestamps |
+
+  Left out: 0003 and 0004 (EGL for zink, not built here) and 0006 (a driconf entry for VKD3D-Proton; driconf is off).
+- **The container** follows UTDeck's `tools/mesa-build/Dockerfile`: meson 1.6.1 from pip, glslang, and wayland-protocols 1.50 (Mesa 26.3 needs 1.49; UBports has 1.45). ports.ubuntu.com refuses Python's default User-Agent (HTTP 403), so the loader download sends a plain one.
+
+### How the app uses it
+
+- **`GpuDrivers.cpp`:** the id `@turnip`, which no installed package can have (`MakeId` keeps folder names to letters, digits, `.`, `-` and `_`).
+  - It is listed first when the click has `lib/turnip` and the phone has `/dev/kgsl-3d0`, so Adreno phones only. It has no Remove action.
+  - Chosen, `ApplyAtStart` sets `LIBVULKAN_PATH` to the loader and `VK_DRIVER_FILES` to the manifest, and unsets `VK_ADD_DRIVER_FILES`. It always unsets a `LIBVULKAN_PATH` from outside first, so only the setting decides.
+  - If the driver is chosen but cannot be used, the page shows why: "this build of Dolphin has no built-in Turnip" or "this phone has no Adreno GPU".
+  - A development build also takes `DOLPHIN_UT_GPU_DRIVER=@turnip`.
+- **`VulkanLoader.cpp`:** on Linux, `LIBVULKAN_PATH`, as Dolphin already does on macOS. Without it, nothing changes.
+  - It is skipped when the system library is forced.
+  - If opening the library fails, Dolphin falls back to `libvulkan.so.1`.
+
+  This only decides which host Vulkan library Dolphin loads; nothing in emulation changes.
+- **`GpuDriversPage.qml`:** the entry's name, version and description come from `meta.json`. The page's note says the built-in Turnip comes with Dolphin, and only installed drivers can be swiped away.
+- Implicit Vulkan layers: the Khronos loader also reads `~/.local/share/vulkan/implicit_layer.d`. On the stone it holds Steam's layers, which load only when their own environment variable is set, so they stay out of Dolphin. The loader's defaults are left as they are, so a layer a user turns on (for example an overlay) still works.
+
+### Checked over adb (the stone, 24.04-2.x)
+
+| Check | Result |
+| --- | --- |
+| Development build | builds; no new warnings |
+| `GpuDriver = @turnip` in `Dolphin.ini`, Need for Speed from its state (development build, no environment set by hand) | "GPU driver: the built-in Turnip (…/lib/turnip), in use"; the game on Vulkan with `lib/turnip/libvulkan.so.1` and `libvulkan_freedreno.so` mapped, no libhybris Vulkan library; 90-102 % speed, 24-30 fps after loading, as in the test above |
+| The page (`page-harness.qml --test-page gpu-builtin`, a user folder with the R8 package installed) | the list: "Mesa Turnip (built in)" first (Mesa 26.3.1 · Mesa, its description), then R8; `remove("@turnip")` returns false; choosing it shows the restart note, and after a restart "In use now: Mesa Turnip (built in)" |
+| Release build, both clicks | `2609.279.2x` (17.3 MB) and `2609.279.1x` (37.0 MB), each with `lib/turnip/` and the two licence folders |
+| The 2.x click installed (`install-click.sh`), its launcher with a test user folder choosing `@turnip` | "GPU driver: the built-in Turnip (/opt/click.ubuntu.com/dolphin-ut.alphaliu01/2609.279.2x/lib/turnip), in use". A game is not started over adb (the release build has no start option) |
+
+The test user folders' settings were put back afterwards.
+
+### Not checked yet
+
+- The 1.x click on the Nothing Phone (1) (Adreno 642L): not connected. UTDeck's Turnip runs on that phone; the 1.x click's loader and driver are the same files.
+- A long run and the app suspended and resumed with this driver.
+- Asking for a low GPU priority. Patch 0001 makes it possible: Dolphin would add `VkDeviceQueueGlobalPriorityCreateInfoKHR` (LOW) to its device creation, so Lomiri stays responsive while a game keeps the GPU busy. That is a further change in Dolphin's Vulkan backend (host side), left for the user to decide.
+
+### Manual test (the stone; the Nothing Phone (1) when connected)
+
+**S7-M10. The built-in Turnip.** Open **Dolphin** → Settings → Graphics → GPU Driver.
+1. Is "Mesa Turnip (built in)" listed under "System driver", with "Mesa 26.3.1"? Does swiping it to the right offer nothing?
+2. Tap it, then "Restart Dolphin" (or close the app and open it again). Does the page say "In use now: Mesa Turnip (built in)"?
+3. Start Wind Waker on Vulkan: the title screen with the sea, then a few minutes of play. Does it look right and play smoothly, without the lost-GPU note that the system driver gives?
+4. Lock the phone during the game and unlock it; switch to another app and back. Does the game come back?
+5. Choose "System driver" again and restart. Does the app go back to it?

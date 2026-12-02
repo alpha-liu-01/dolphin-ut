@@ -2,6 +2,7 @@
 # Builds the click package (stage 5, docs/ut-port/stage5-packaging.md) from the cross build:
 #
 #   ut/build.sh --release && ut/click/build-click.sh      build-ut/<name>_<version>_arm64.click
+#   (once, and after a change in ut/mesa: sh ut/mesa/build-turnip.sh, the built-in Turnip)
 #
 # It packages the release build (build-ut/release: no development aids, stage 7), not the
 # development build in build-ut/dolphin.
@@ -39,9 +40,10 @@
 #
 # The click holds dolphin-ut (stripped), Dolphin's Sys/ next to it (where Dolphin looks first), the
 # launcher, the hooks, the Qt 6 Wayland shell integration from the cross container
-# (/opt/ut-bundle, ut/docker/Dockerfile), and the stand-in libvndksupport.so for custom GPU drivers
-# in lib/hybris/ (stage 4, ut/vkdriver). Everything else is on the phone (stage 1), except on
-# 24.04-1.x (CLICK_UT above).
+# (/opt/ut-bundle, ut/docker/Dockerfile), the stand-in libvndksupport.so for custom GPU drivers
+# in lib/hybris/ (stage 4, ut/vkdriver), and the built-in Linux Turnip with its Vulkan loader in
+# lib/turnip/ (stage 7: build-ut/turnip from `sh ut/mesa/build-turnip.sh`, needed first). Everything
+# else is on the phone (stage 1), except on 24.04-1.x (CLICK_UT above).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 build=build-ut/release
@@ -56,6 +58,11 @@ esac
 scmrev="$root/$build/Source/Core/Common/scmrev.h"
 [ -f "$root/$build/Binaries/dolphin-ut" ] && [ -f "$scmrev" ] || {
   echo "no release build: run ut/build.sh --release first" >&2
+  exit 1
+}
+turnip=build-ut/turnip
+[ -f "$root/$turnip/icd.json" ] && [ -f "$root/$turnip/libvulkan.so.1" ] || {
+  echo "no built-in Turnip: run sh ut/mesa/build-turnip.sh first" >&2
   exit 1
 }
 maintainer=${CLICK_MAINTAINER:-"$(git -C "$root" config user.name) <$(git -C "$root" config user.email)>"}
@@ -91,6 +98,13 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$root:/src" -w /src dolp
   cp -L \$q/libQt6WlShellIntegration.so.6 '$stage/lib/aarch64-linux-gnu/'
   cp \$q/qt6/plugins/wayland-shell-integration/libxdg-shell.so \
      '$stage/lib/aarch64-linux-gnu/qt6/plugins/wayland-shell-integration/'
+  # The built-in Linux Turnip with its Khronos loader (stage 7, ut/mesa/build-turnip.sh), outside
+  # lib/aarch64-linux-gnu so that this libvulkan.so.1 never stands in for the phone's: Dolphin
+  # opens it by its path, only when this driver is chosen (GpuDrivers.cpp).
+  mkdir -p '$stage/lib/turnip' '$stage/licenses'
+  cp $turnip/libvulkan_freedreno.so $turnip/icd.json $turnip/libvulkan.so.1 $turnip/meta.json \
+     $turnip/BUILD-INFO '$stage/lib/turnip/'
+  cp -r $turnip/licenses/mesa $turnip/licenses/vulkan-loader '$stage/licenses/'
   if [ '$bundle' = 1 ]; then
     # 24.04-1.x: the Qt 6 runtime. The libraries without the EGLFS, xcb and compositor ones, the
     # plugins the app uses, all QML modules; the launcher points Qt and libhybris at them.

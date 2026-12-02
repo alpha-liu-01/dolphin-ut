@@ -16,10 +16,16 @@
 // applies from the next start. It is kept in Dolphin.ini, [UbuntuTouch] GpuDriver (the folder
 // name; empty: the phone's own driver). Dolphin's DriverLibName setting is the Android app's
 // (libadrenotools) and stays unused here.
+//
+// Stage 7: the clicks also ship a Linux (glibc) build of Mesa Turnip in lib/turnip (ut/mesa), id
+// "@turnip", listed first on phones with an Adreno GPU. It does not go through libhybris: Dolphin
+// opens the Khronos loader shipped next to it (LIBVULKAN_PATH, VulkanLoader.cpp), which loads only
+// that driver (VK_DRIVER_FILES). Also from the next start, as the environment is set before Qt.
 class GpuDrivers : public QObject
 {
   Q_OBJECT
-  // [{id, name, version, driverVersion, vendor, author, description}], by name.
+  // [{id, name, version, driverVersion, vendor, author, description, builtin}]: the built-in
+  // Turnip first (if usable here), then the installed packages by name.
   Q_PROPERTY(QVariantList drivers READ GetDrivers NOTIFY changed)
   // The chosen driver's id, or "" for the system driver.
   Q_PROPERTY(QString selected READ GetSelected NOTIFY changed)
@@ -51,7 +57,8 @@ public:
   Q_INVOKABLE QVariantMap install(const QString& path);
   // Chooses ID ("" for the system driver) for the next start.
   Q_INVOKABLE void select(const QString& id);
-  // Removes the installed driver ID (and chooses the system driver if it was chosen).
+  // Removes the installed driver ID (and chooses the system driver if it was chosen). The built-in
+  // Turnip cannot be removed.
   Q_INVOKABLE bool remove(const QString& id);
 
 signals:

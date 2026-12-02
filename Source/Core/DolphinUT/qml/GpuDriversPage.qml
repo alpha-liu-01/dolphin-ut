@@ -5,8 +5,9 @@ import QtQuick
 import Lomiri.Components
 
 // Settings → Graphics → GPU Driver (stage 4, GpuDrivers.h), as in the Android app: the phone's own
-// Vulkan driver, or an installed driver package such as Mesa Turnip. The choice applies from the
-// next start, as the driver is loaded with the app.
+// Vulkan driver, the built-in Mesa Turnip (stage 7, on Adreno phones), or an installed driver package
+// such as an Android build of Turnip. The choice applies from the next start, as the driver is
+// loaded with the app.
 Page {
     id: page
 
@@ -19,6 +20,8 @@ Page {
     function driverName(id) {
         if (id === "")
             return "System driver"
+        if (id === "@turnip")
+            return "Mesa Turnip (built in)"
         const drivers = gpuDrivers.drivers
         for (let i = 0; i < drivers.length; ++i) {
             if (drivers[i].id === id)
@@ -122,7 +125,10 @@ Page {
                 delegate: ListItem {
                     height: driverLayout.height + (divider.visible ? divider.height : 0)
                     onClicked: gpuDrivers.select(modelData.id)
-                    leadingActions: ListItemActions {
+                    // The built-in Turnip comes with the app: nothing to remove.
+                    leadingActions: modelData.builtin ? null : removeActions
+                    ListItemActions {
+                        id: removeActions
                         actions: [
                             Action {
                                 iconName: "delete"
@@ -176,10 +182,13 @@ Page {
                 topPadding: 0
                 wrapMode: Text.Wrap
                 color: theme.palette.normal.backgroundSecondaryText
-                text: "Driver packages are zip files with a meta.json, the format of the Android app " +
+                text: (gpuDrivers.drivers.length > 0 && gpuDrivers.drivers[0].builtin ?
+                           "Mesa Turnip (built in) comes with Dolphin: Mesa's open-source driver for " +
+                           "Adreno GPUs, built for Ubuntu Touch. " : "") +
+                      "Driver packages are zip files with a meta.json, the format of the Android app " +
                       "(for example Mesa Turnip builds for Adreno). Other drivers are not tested by " +
-                      "Dolphin: if games fail with one, choose the system driver. Swipe a driver " +
-                      "to the right to remove it."
+                      "Dolphin: if games fail with one, choose the system driver. Swipe an installed " +
+                      "driver to the right to remove it."
             }
         }
     }

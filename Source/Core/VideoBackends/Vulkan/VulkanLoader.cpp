@@ -4,6 +4,8 @@
 #define VMA_IMPLEMENTATION
 #include "VideoBackends/Vulkan/VulkanLoader.h"
 
+#include <cstdlib>
+
 #if defined(ANDROID)
 #include <adrenotools/driver.h>
 #include <dlfcn.h>
@@ -78,6 +80,22 @@ static bool OpenVulkanLibrary(bool force_system_library)
     {
       WARN_LOG_FMT(HOST_GPU, "Loading driver {} failed.", driver_lib_name);
     }
+  }
+#endif
+
+#if !defined(ANDROID)
+  // As on macOS: a Vulkan library given by its path. Ubuntu Touch's frontend (dolphin-ut) sets it
+  // for its built-in Linux Turnip, the Khronos loader it ships, because the phone's own
+  // libvulkan.so.1 is libhybris' (Android's loader and driver).
+  if (const char* libvulkan_env = getenv("LIBVULKAN_PATH");
+      !force_system_library && libvulkan_env && *libvulkan_env)
+  {
+    if (s_vulkan_module.Open(libvulkan_env))
+    {
+      INFO_LOG_FMT(HOST_GPU, "Loaded Vulkan library {}", libvulkan_env);
+      return true;
+    }
+    WARN_LOG_FMT(HOST_GPU, "Loading Vulkan library {} failed.", libvulkan_env);
   }
 #endif
 

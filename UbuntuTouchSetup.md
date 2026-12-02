@@ -13,9 +13,10 @@ The port's design notes, test results and decisions are in [docs/ut-port](docs/u
   uses the phone's Qt 6.
 - **Ubuntu Touch 24.04-1.x, arm64:** a second click (framework `ubuntu-touch-24.04-1.x`). 1.x has
   no Qt 6 at all, so this click carries Qt 6.10.2, the Qt 6 Lomiri Components and Content, and
-  libhybris' Vulkan library, all from UBports' 2.x repository. It is about 34 MB instead of 14 MB.
+  libhybris' Vulkan library, all from UBports' 2.x repository. It is about 37 MB instead of 17 MB.
 - **Graphics:** the phone's Android GPU driver through libhybris: Vulkan (the default) or OpenGL ES,
-  rendering on Lomiri's Wayland.
+  rendering on Lomiri's Wayland. On phones with an Adreno GPU, Vulkan can also use the built-in
+  Mesa Turnip, a Linux build that does not go through libhybris (Settings → Graphics → GPU Driver).
 - **Tested phones:** the Redmi Note 12 5G (`sunstone`, Adreno 619) on 24.04-2.x; the Nothing
   Phone (1) (`Spacewar`, Adreno 642L) on 24.04-1.x, checked over adb. Other devices have other GPU
   drivers and libhybris builds and are untested. Reports are welcome.
@@ -87,9 +88,18 @@ Both builds take `--reconfigure` (wipe the CMake cache first). Extra CMake optio
 ## 4. Package the click
 
 ```sh
+sh ut/mesa/build-turnip.sh                             # once: the built-in Turnip (below)
 ut/build.sh --release && ut/click/build-click.sh      # for 24.04-2.x
 CLICK_UT=24.04-1.x ut/click/build-click.sh             # for 24.04-1.x, from the same build
 ```
+
+**The built-in Turnip:** `ut/mesa/build-turnip.sh` builds Mesa's Vulkan driver for Adreno GPUs
+(Mesa 26.3.1, for glibc and Qualcomm's KGSL kernel driver) with the patches in `ut/mesa/patches/`,
+and downloads the Khronos Vulkan loader (Ubuntu noble's `libvulkan1`, checksum checked). It
+fetches the Mesa source into `build-ut/mesa-src`, builds in a container of its own
+(`dolphin-ut-mesa`, `ut/mesa/Dockerfile`, made the first time), and writes `build-ut/turnip/`,
+which `build-click.sh` needs. Run it again only after a change in `ut/mesa/`. It takes a few
+minutes, and about 1.5 GB of disk for the image and the source.
 
 **Output:** `build-ut/<name>_<version>.2x_arm64.click` (24.04-2.x) and
 `build-ut/ut-24.04-1.x/<name>_<version>.1x_arm64.click` (24.04-1.x), both from the same release
@@ -101,6 +111,10 @@ click. (Not a `~` suffix: Lomiri cannot handle a `~` in the app ID.) The click h
 - the Qt 6 Wayland shell plugin;
 - `lib/hybris/libvndksupport.so`, a small stand-in library that lets the app load custom Vulkan
   drivers such as Turnip. `ut/vkdriver/build-shim.sh` builds it without any files from a phone;
+- `lib/turnip/`: the built-in Turnip, its manifest (`icd.json`), the Khronos loader
+  (`libvulkan.so.1`) and their licences (`licenses/mesa`, `licenses/vulkan-loader`). The loader is
+  kept out of `lib/aarch64-linux-gnu`, so it never takes the place of the phone's `libvulkan.so.1`
+  (libhybris'): the app opens it by its path only when this driver is chosen;
 - for 24.04-1.x only: the Qt 6 runtime (libraries, `qt6/plugins`, `qt6/qml`), libhybris' Vulkan
   library with its Wayland plugin (`lib/aarch64-linux-gnu/libhybris/`), and the bundled packages'
   licences (`licenses/`). The launcher points Qt and libhybris at them, and has the stand-in library
@@ -166,7 +180,12 @@ adb shell 'tar -xzf dolphin-ut-arm64.tar.gz -C /home/phablet'   # /home/phablet/
 ut/vkdriver/build-shim.sh
 adb shell mkdir -p /home/phablet/dolphin-ut-arm64/lib/hybris
 adb push build-ut/vkdriver/libvndksupport.so /home/phablet/dolphin-ut-arm64/lib/hybris/
+# For the built-in Turnip (sh ut/mesa/build-turnip.sh first):
+adb push build-ut/turnip/. /home/phablet/dolphin-ut-arm64/lib/turnip/
 ```
+
+In a development build, `DOLPHIN_UT_GPU_DRIVER=@turnip` chooses the built-in Turnip for one run
+(or a driver folder's path, for an installed package), whatever the settings say.
 
 To copy only a rebuilt app, push `build-ut/dolphin/Binaries/dolphin-ut` over
 `/home/phablet/dolphin-ut-arm64/dolphin-ut`.
@@ -228,6 +247,7 @@ Both need only Python 3 on the computer. Commit the generated files with the cha
 | `ut/build.sh` | Builds (development or `--release`) in the container |
 | `ut/click/` | Click packaging, install script, launcher, hooks |
 | `ut/vkdriver/` | The stand-in `libvndksupport.so` for custom GPU drivers |
+| `ut/mesa/` | The built-in Turnip: its build script, container and Mesa patches |
 | `ut/tools/` | The generators above |
 | `ut/phone-debug/` | Scripts for running and debugging on the phone over adb |
 | `docs/ut-port/` | Design notes, test results and decisions, stage by stage |
@@ -250,6 +270,8 @@ support), which Dolphin's own Linux build uses too.
   the adb shell first.
 - **"no release build: run ut/build.sh --release first"** from `build-click.sh`: the click packages
   the release build, not the development one.
+- **"no built-in Turnip: run sh ut/mesa/build-turnip.sh first"** from `build-click.sh`: every click
+  carries the built-in Turnip, which is built separately (section 4).
 - **The app does not open from the drawer after `install-click.sh`:** look at its output in the
   session journal (`sh /home/phablet/dolphin-ut-probe/click-log.sh` on the phone).
 

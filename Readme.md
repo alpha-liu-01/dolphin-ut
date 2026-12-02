@@ -53,8 +53,10 @@ motion controls from the phone's sensors.
 * Processor
     * A 64-bit ARMv8 processor.
 * Graphics
-    * The phone's Android GPU driver through libhybris: Vulkan (the default) or OpenGL ES 3.x. A custom
-      Vulkan driver (such as Mesa Turnip on Adreno) can be installed from the app.
+    * The phone's Android GPU driver through libhybris: Vulkan (the default) or OpenGL ES 3.x.
+    * On Adreno phones, the built-in Mesa Turnip (a Linux build of Mesa's Vulkan driver, without
+      libhybris) can be chosen in the app. Other custom Vulkan drivers (Android builds of Turnip) can
+      be installed from the app.
 * Tested devices
     * Redmi Note 12 5G (`sunstone`, Snapdragon 4 Gen 1, Adreno 619), on 24.04-2.x.
     * Nothing Phone (1) (`Spacewar`, Snapdragon 778G+, Adreno 642L), on 24.04-1.x.
@@ -94,6 +96,7 @@ The Ubuntu Touch app is cross-compiled for arm64 in a Docker container that has 
 libraries (Qt 6 from UBports' 24.04-2.x repository), and packaged as a click:
 
 ```sh
+sh ut/mesa/build-turnip.sh                  # once: the built-in Turnip (build-ut/turnip)
 ut/build.sh --release                       # build-ut/release/Binaries/dolphin-ut
 ut/click/build-click.sh                     # build-ut/<name>_<version>_arm64.click (24.04-2.x)
 CLICK_UT=24.04-1.x ut/click/build-click.sh  # build-ut/ut-24.04-1.x/… (24.04-1.x, bundles Qt 6)
