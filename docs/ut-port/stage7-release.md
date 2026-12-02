@@ -324,6 +324,7 @@ And `licenses/mesa/license.rst`, `licenses/vulkan-loader/copyright`. The loader 
   - Chosen, `ApplyAtStart` sets `LIBVULKAN_PATH` to the loader and `VK_DRIVER_FILES` to the manifest, and unsets `VK_ADD_DRIVER_FILES`. It always unsets a `LIBVULKAN_PATH` from outside first, so only the setting decides.
   - If the driver is chosen but cannot be used, the page shows why: "this build of Dolphin has no built-in Turnip" or "this phone has no Adreno GPU".
   - A development build also takes `DOLPHIN_UT_GPU_DRIVER=@turnip`.
+- With it, Dolphin's Vulkan queues can ask for a low GPU priority: a switch on the page, off by default (below).
 - **`VulkanLoader.cpp`:** on Linux, `LIBVULKAN_PATH`, as Dolphin already does on macOS. Without it, nothing changes.
   - It is skipped when the system library is forced.
   - If opening the library fails, Dolphin falls back to `libvulkan.so.1`.
@@ -348,7 +349,37 @@ The test user folders' settings were put back afterwards.
 
 - The 1.x click on the Nothing Phone (1) (Adreno 642L): not connected. UTDeck's Turnip runs on that phone; the 1.x click's loader and driver are the same files.
 - A long run and the app suspended and resumed with this driver.
-- Asking for a low GPU priority. Patch 0001 makes it possible: Dolphin would add `VkDeviceQueueGlobalPriorityCreateInfoKHR` (LOW) to its device creation, so Lomiri stays responsive while a game keeps the GPU busy. That is a further change in Dolphin's Vulkan backend (host side), left for the user to decide.
+
+### A low GPU priority (2026-12-01, the user's request; a setting, off by default)
+
+With the built-in Turnip, Dolphin's Vulkan queues can ask for a low global priority, so the compositor's GPU work preempts the game's instead of waiting behind it (UTDeck stage 1.2 found a busy game making Lomiri wait up to 0.76 s at the same priority). After the measurement below the user made it a setting, off by default: **Settings → Graphics → GPU Driver → Low GPU Priority**, shown while the built-in Turnip is chosen.
+- **`VulkanContext.cpp`** (Dolphin's Vulkan backend, host side):
+  - When `DOLPHIN_VULKAN_QUEUE_PRIORITY=low` is set and the device offers `VK_KHR_global_priority` (or `VK_EXT_global_priority`), the extension is enabled and both queues get `VkDeviceQueueGlobalPriorityCreateInfoKHR` with `VK_QUEUE_GLOBAL_PRIORITY_LOW_KHR`.
+  - If the driver refuses the device with it, the device is created again without it.
+  - Dolphin logs "Vulkan: using a low queue priority".
+  - Without the variable, nothing changes.
+- **`GpuDrivers.cpp`:** sets the variable only with the built-in Turnip and the setting on (`[UbuntuTouch] GpuLowPriority`, default off, read at start like the driver choice), and unsets one from outside first. `lowPriority` (the setting) and `lowPriorityActive` (this run) let the page say when a restart is needed ("Restart Dolphin to change the GPU priority") and when it is in use ("Used by the Vulkan video backend, at a low GPU priority"). Mesa's patch 0001 turns the Vulkan priority into a KGSL context priority: LOW is 12, the lowest of the four ringbuffers, and KGSL preempts between ringbuffers. The system driver and installed packages keep the default priority, since they are not tested with it.
+
+Checked on the stone:
+- **The setting:** in a fresh user folder the switch is off; switched on, the page asks for a restart; after it, "GPU driver: the built-in Turnip (…), in use, low GPU priority" and the page's "at a low GPU priority". In a game with the switch off, Dolphin does not log the low priority; with it on, it does (third pair in the table).
+- **The kernel gets it:** `kgsl-trace` (UTDeck) around the development build. Turnip's context was created with `flags 0x0000c052 (… priority=12 … type=0)`. Qt's OpenGL ES contexts (the vendor driver, the app's interface) stayed at 8.
+- **What it does:** `ut/phone-debug/vkprio-ab.sh`. Need for Speed ran on the built-in Turnip at the default priority, then at the low one, 60 s each and twice over. Meanwhile a probe standing in for Lomiri (a tiny compute dispatch through the vendor driver every 50 ms, from UTDeck's test folder) timed each of its 400 dispatches:
+
+| Run | Need for Speed | Probe: median / 95 % / worst | Probe dispatches over 8 ms |
+| --- | --- | --- | --- |
+| Default priority, 1st | 91 %, 29.9 fps | 1.35 / 5.81 / 17.82 ms | 8 |
+| Default priority, 2nd | 92 %, 30.6 fps | 1.37 / 5.55 / 11.70 ms | 4 |
+| **Low priority, 1st** | 90 %, 28.4 fps | **0.59 / 1.78 / 4.48 ms** | **0** |
+| **Low priority, 2nd** | 90 %, 28.1 fps | **0.58 / 2.63 / 4.86 ms** | **0** |
+| Setting off, 3rd (both chosen on the page's setting) | 93 %, 30.0 fps | 1.22 / 5.57 / 14.95 ms | 9 |
+| **Setting on, 3rd** | 91 %, 27.7 fps | **0.60 / 2.43 / 4.35 ms** | **0** |
+
+Reading them:
+- **The other work waits less.** The median wait is less than half, the worst is a third or less, and nothing waited longer than 8 ms (a 120 Hz frame), against 4-8 per run at the default priority.
+- **Dolphin's frames are short submissions**, unlike UTDeck's Geekbench blur, so even at the default priority the waits were tens of milliseconds at most, not the 0.76 s UTDeck measured.
+- **A small cost in this game:** about 2 points of speed and 1.5-2.5 fps lower in both pairs (Need for Speed, GPU 63-69 % busy, already below full speed on this phone). Most likely each preemption by the probe's work costs the game some GPU time; Lomiri's own composition, every frame, would do the same.
+- Wind Waker and Newer SMB, with GPU time to spare, were not measured with it.
+- The user's decision: a setting, off by default (above).
 
 ### Manual test (the stone; the Nothing Phone (1) when connected)
 
@@ -357,4 +388,5 @@ The test user folders' settings were put back afterwards.
 2. Tap it, then "Restart Dolphin" (or close the app and open it again). Does the page say "In use now: Mesa Turnip (built in)"?
 3. Start Wind Waker on Vulkan: the title screen with the sea, then a few minutes of play. Does it look right and play smoothly, without the lost-GPU note that the system driver gives?
 4. Lock the phone during the game and unlock it; switch to another app and back. Does the game come back?
-5. Choose "System driver" again and restart. Does the app go back to it?
+5. Back on the GPU Driver page, is **Low GPU Priority** shown under the drivers, and off? Switch it on and restart: does the top line say "at a low GPU priority"? Play again; while the game runs, pull down the indicators and swipe the app switcher open and closed: are Lomiri's animations smoother than with the switch off? Is the game as smooth?
+6. Choose "System driver" again and restart. Does the app go back to it?

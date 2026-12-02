@@ -30,8 +30,13 @@ Page {
         return id
     }
 
-    readonly property bool restartNeeded: gpuDrivers.selected !== gpuDrivers.active
-                                          && !gpuDrivers.active.startsWith("/")
+    readonly property bool driverRestartNeeded: gpuDrivers.selected !== gpuDrivers.active
+                                                && !gpuDrivers.active.startsWith("/")
+    // The low GPU priority (built-in Turnip only) is also set when the app starts.
+    readonly property bool priorityRestartNeeded: gpuDrivers.selected === "@turnip"
+                                                  && gpuDrivers.active === "@turnip"
+                                                  && gpuDrivers.lowPriority !== gpuDrivers.lowPriorityActive
+    readonly property bool restartNeeded: driverRestartNeeded || priorityRestartNeeded
 
     function install() {
         let start = ""
@@ -80,10 +85,16 @@ Page {
                     title.text: "In use now: " + page.driverName(gpuDrivers.active)
                     summary.text: gpuDrivers.activeError !== "" ?
                                       "The chosen driver could not be used: " + gpuDrivers.activeError :
-                                  page.restartNeeded ?
+                                  page.driverRestartNeeded ?
                                       (lomiri.canRestart ? "Restart Dolphin to use " :
                                                            "Close Dolphin (swipe it away in the app switcher) and open it again to use ") +
                                       page.driverName(gpuDrivers.selected) + "." :
+                                  page.priorityRestartNeeded ?
+                                      (lomiri.canRestart ? "Restart Dolphin" :
+                                                           "Close Dolphin (swipe it away in the app switcher) and open it again") +
+                                      " to change the GPU priority." :
+                                  gpuDrivers.lowPriorityActive ?
+                                      "Used by the Vulkan video backend, at a low GPU priority." :
                                       "Used by the Vulkan video backend."
                     summary.wrapMode: Text.Wrap
                     summary.maximumLineCount: 4
@@ -153,6 +164,27 @@ Page {
                             name: "tick"
                             visible: gpuDrivers.selected === modelData.id
                         }
+                    }
+                }
+            }
+
+            // Stage 7: the built-in Turnip's low GPU priority (GpuDrivers.h), off by default.
+            ListItem {
+                visible: gpuDrivers.selected === "@turnip"
+                height: visible ? priorityLayout.height + (divider.visible ? divider.height : 0) : 0
+                ListItemLayout {
+                    id: priorityLayout
+                    title.text: "Low GPU Priority"
+                    summary.text: "Lets the phone's own drawing (the top bar, the app switcher, " +
+                                  "notifications) go before the game's, so they stay smooth while a " +
+                                  "game keeps the GPU busy. Demanding games can run a few percent slower. " +
+                                  "Mesa Turnip (built in) only; applies from the next start."
+                    summary.wrapMode: Text.Wrap
+                    summary.maximumLineCount: 5
+                    Switch {
+                        SlotsLayout.position: SlotsLayout.Trailing
+                        checked: gpuDrivers.lowPriority
+                        onClicked: gpuDrivers.setLowPriority(checked)
                     }
                 }
             }

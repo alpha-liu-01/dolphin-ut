@@ -21,6 +21,9 @@
 // "@turnip", listed first on phones with an Adreno GPU. It does not go through libhybris: Dolphin
 // opens the Khronos loader shipped next to it (LIBVULKAN_PATH, VulkanLoader.cpp), which loads only
 // that driver (VK_DRIVER_FILES). Also from the next start, as the environment is set before Qt.
+// With it, Dolphin's Vulkan queues can ask for a low GPU priority (DOLPHIN_VULKAN_QUEUE_PRIORITY,
+// VulkanContext.cpp), so Lomiri's drawing goes first: [UbuntuTouch] GpuLowPriority, off by
+// default, also from the next start.
 class GpuDrivers : public QObject
 {
   Q_OBJECT
@@ -34,6 +37,9 @@ class GpuDrivers : public QObject
   // Why the chosen driver is not in use, if it is not.
   Q_PROPERTY(QString activeError READ GetActiveError CONSTANT)
   Q_PROPERTY(QString folder READ GetFolder CONSTANT)
+  // The low GPU priority setting (built-in Turnip only), and whether this run uses it.
+  Q_PROPERTY(bool lowPriority READ GetLowPriority NOTIFY changed)
+  Q_PROPERTY(bool lowPriorityActive READ GetLowPriorityActive CONSTANT)
 
 public:
   // In main(), after the user folder is set and before QGuiApplication (libhybris starts with
@@ -51,12 +57,16 @@ public:
   QString GetActive() const;
   QString GetActiveError() const;
   QString GetFolder() const;
+  bool GetLowPriority() const;
+  bool GetLowPriorityActive() const;
 
   // Installs the package at PATH: {ok, id, name, error}. A package with the same name and version
   // replaces the installed one.
   Q_INVOKABLE QVariantMap install(const QString& path);
   // Chooses ID ("" for the system driver) for the next start.
   Q_INVOKABLE void select(const QString& id);
+  // The low GPU priority for the next start (used only with the built-in Turnip).
+  Q_INVOKABLE void setLowPriority(bool low_priority);
   // Removes the installed driver ID (and chooses the system driver if it was chosen). The built-in
   // Turnip cannot be removed.
   Q_INVOKABLE bool remove(const QString& id);

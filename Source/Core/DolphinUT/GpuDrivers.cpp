@@ -31,6 +31,10 @@ namespace
 {
 const Config::Info<std::string> UT_GPU_DRIVER{{Config::System::Main, "UbuntuTouch", "GpuDriver"},
                                               ""};
+// Stage 7: with the built-in Turnip, a low GPU priority for Dolphin's Vulkan queues (off by
+// default: it cost Need for Speed about 2 points of speed on the Redmi Note 12 5G).
+const Config::Info<bool> UT_GPU_LOW_PRIORITY{
+    {Config::System::Main, "UbuntuTouch", "GpuLowPriority"}, false};
 
 // The name the stand-in libvndksupport.so loads from the driver's folder (ut/vkdriver).
 constexpr const char* DRIVER_FILE = "vulkan.adreno.so";
@@ -44,6 +48,7 @@ constexpr u64 MAX_FILE_SIZE = 256 * 1024 * 1024;
 
 QString s_active;
 QString s_active_error;
+bool s_low_priority_active = false;
 
 std::string DriversFolder()
 {
@@ -75,7 +80,7 @@ std::string BuiltinTurnipProblem()
 
 // The built-in Turnip is not loaded through libhybris: Dolphin opens the Khronos loader by its
 // path (LIBVULKAN_PATH, VulkanLoader.cpp), and the loader finds only this driver (VK_DRIVER_FILES).
-bool UseBuiltinTurnip(std::string* error)
+bool UseBuiltinTurnip(bool low_priority, std::string* error)
 {
   *error = BuiltinTurnipProblem();
   if (!error->empty())
@@ -84,6 +89,11 @@ bool UseBuiltinTurnip(std::string* error)
   setenv("LIBVULKAN_PATH", (folder + "/libvulkan.so.1").c_str(), 1);
   setenv("VK_DRIVER_FILES", (folder + "/icd.json").c_str(), 1);
   unsetenv("VK_ADD_DRIVER_FILES");
+  // If chosen, below Lomiri's GPU priority (VulkanContext.cpp): with its patch 0001 this Turnip
+  // passes the queue priority to KGSL, whose preemption then lets the compositor's work run first,
+  // so the screen stays responsive however busy a game keeps the GPU (UTDeck stage 1.2).
+  if (low_priority)
+    setenv("DOLPHIN_VULKAN_QUEUE_PRIORITY", "low", 1);
   return true;
 }
 
@@ -131,8 +141,15 @@ QVariantMap ReadMetadata(const QString& folder)
 
 std::string GpuDrivers::ApplyAtStart()
 {
-  // Only the choice below decides which Vulkan library Dolphin opens.
+  // Only the choice below decides which Vulkan library Dolphin opens, and its queue priority.
   unsetenv("LIBVULKAN_PATH");
+  unsetenv("DOLPHIN_VULKAN_QUEUE_PRIORITY");
+
+  // Dolphin's config system starts later (UICommon::Init), so read its file directly.
+  Common::IniFile ini;
+  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));
+  bool low_priority = false;
+  ini.GetIfExists("UbuntuTouch", "GpuLowPriority", &low_priority);
 
   std::string choice;  // an id, or (development builds) a driver folder
 #ifdef DOLPHIN_UT_DEV_TOOLS
@@ -145,9 +162,6 @@ std::string GpuDrivers::ApplyAtStart()
   else
 #endif
   {
-    // Dolphin's config system starts later (UICommon::Init), so read its file directly.
-    Common::IniFile ini;
-    ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));
     ini.GetIfExists("UbuntuTouch", "GpuDriver", &choice);
   }
   if (choice.empty())
@@ -157,13 +171,15 @@ std::string GpuDrivers::ApplyAtStart()
   std::string error;
   if (choice == BUILTIN_TURNIP_ID)
   {
-    if (!UseBuiltinTurnip(&error))
+    if (!UseBuiltinTurnip(low_priority, &error))
     {
       s_active.clear();
       s_active_error = QString::fromStdString(error);
       return "GPU driver: the built-in Turnip is not in use, " + error;
     }
-    return "GPU driver: the built-in Turnip (" + BuiltinTurnipFolder() + "), in use";
+    s_low_priority_active = low_priority;
+    return "GPU driver: the built-in Turnip (" + BuiltinTurnipFolder() + "), in use" +
+           (low_priority ? ", low GPU priority" : "");
   }
 
   const std::string folder = choice.starts_with('/') ? choice : DriversFolder() + choice;
@@ -235,6 +251,23 @@ QString GpuDrivers::GetActive() const
 QString GpuDrivers::GetActiveError() const
 {
   return s_active_error;
+}
+
+bool GpuDrivers::GetLowPriority() const
+{
+  return Config::Get(UT_GPU_LOW_PRIORITY);
+}
+
+bool GpuDrivers::GetLowPriorityActive() const
+{
+  return s_low_priority_active;
+}
+
+void GpuDrivers::setLowPriority(bool low_priority)
+{
+  Config::SetBase(UT_GPU_LOW_PRIORITY, low_priority);
+  Config::Save();
+  emit changed();
 }
 
 bool GpuDrivers::IsDriverPackage(const QString& path)

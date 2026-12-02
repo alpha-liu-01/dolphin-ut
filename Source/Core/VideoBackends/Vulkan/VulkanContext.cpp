@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 #include "Common/Assert.h"
 #include "Common/Contains.h"
@@ -669,6 +671,18 @@ bool VulkanContext::SelectDeviceExtensions(bool enable_surface)
   AddExtension(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME, false);
   AddExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, false);
 
+  // A low queue priority, when asked for (DOLPHIN_VULKAN_QUEUE_PRIORITY=low) and offered: on a
+  // phone, the compositor's GPU work then preempts the game's instead of waiting behind it. Ubuntu
+  // Touch's frontend (dolphin-ut) asks for it with its built-in Turnip, whose KGSL backend maps the
+  // priority to the kernel driver's ringbuffers.
+  m_low_queue_priority = false;
+  if (const char* priority = getenv("DOLPHIN_VULKAN_QUEUE_PRIORITY");
+      priority && std::string_view{priority} == "low")
+  {
+    m_low_queue_priority = AddExtension(VK_KHR_GLOBAL_PRIORITY_EXTENSION_NAME, false) ||
+                           AddExtension(VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME, false);
+  }
+
   if (!DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DEPTH_CLAMP_CONTROL))
   {
     // Unrestricted depth range is one of the few extensions that changes the behavior
@@ -818,12 +832,33 @@ bool VulkanContext::CreateDevice(VkSurfaceKHR surface, bool enable_validation_la
     device_info.ppEnabledLayerNames = &VALIDATION_LAYER_NAME;
   }
 
+  // The same structure for both queues; the extension is enabled by SelectDeviceExtensions.
+  VkDeviceQueueGlobalPriorityCreateInfoKHR queue_global_priority = {};
+  queue_global_priority.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_KHR;
+  queue_global_priority.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_KHR;
+  if (m_low_queue_priority)
+  {
+    for (VkDeviceQueueCreateInfo& queue_info : queue_infos)
+      queue_info.pNext = &queue_global_priority;
+  }
+
   VkResult res = vkCreateDevice(m_physical_device, &device_info, nullptr, &m_device);
+  if (res != VK_SUCCESS && m_low_queue_priority)
+  {
+    // A driver may refuse the priority (VK_ERROR_NOT_PERMITTED): then the default one.
+    LOG_VULKAN_ERROR(res, "vkCreateDevice with a low queue priority failed, retrying without: ");
+    m_low_queue_priority = false;
+    for (VkDeviceQueueCreateInfo& queue_info : queue_infos)
+      queue_info.pNext = nullptr;
+    res = vkCreateDevice(m_physical_device, &device_info, nullptr, &m_device);
+  }
   if (res != VK_SUCCESS)
   {
     LOG_VULKAN_ERROR(res, "vkCreateDevice failed: ");
     return false;
   }
+  if (m_low_queue_priority)
+    NOTICE_LOG_FMT(VIDEO, "Vulkan: using a low queue priority");
 
   // With the device created, we can fill the remaining entry points.
   if (!LoadVulkanDeviceFunctions(m_device))

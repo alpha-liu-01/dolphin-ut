@@ -157,6 +157,8 @@ private:
   PhysicalDeviceInfo m_device_info;
 
   std::vector<std::string> m_device_extensions;
+  // The device's queues were asked for at a low global priority (SelectDeviceExtensions).
+  bool m_low_queue_priority = false;
 };
 
 extern std::unique_ptr<VulkanContext> g_vulkan_context;

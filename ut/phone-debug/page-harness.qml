@@ -4,7 +4,7 @@
 // NAME: details (needs GAME_PATH), folders, picker, developer, controllers, gcport, wiimote,
 // mapping-gc, mapping-wii, settings:<MENU TAG>, game-settings (--test-arg GAMEID),
 // settings-roundtrip, file-picker, import, userdata, paths-roundtrip, sd-roundtrip, gpu-drivers,
-// gpu-builtin (stage 7: the built-in Turnip listed, not removable, chosen),
+// gpu-builtin (stage 7: the built-in Turnip listed, not removable, chosen), gpu-priority (--test-arg on|off),
 // gpu-roundtrip (--test-arg ZIP; ZIP.nometa.zip is the failure case), hotkeys,
 // remaining-roundtrip, hotkeys-map, log-sync, settings-tap:MENU (--test-arg ROW) (stage 6.2);
 // wii, wii-roundtrip (stage 6.3); cheats-roundtrip, riivolution, convert, convert-run (stage 6.4);
@@ -79,6 +79,14 @@ Window {
                 console.log("GPU remove built-in: " + gpuDrivers.remove("@turnip"))
                 gpuDrivers.select("@turnip")
                 console.log("GPU active '" + gpuDrivers.active + "' error '" + gpuDrivers.activeError + "' selected '" + gpuDrivers.selected + "'")
+                console.log("GPU low priority (default off): " + gpuDrivers.lowPriority + ", in use: " + gpuDrivers.lowPriorityActive)
+                stack.push(base + "GpuDriversPage.qml")
+            }
+            else if (page === "gpu-priority") {
+                // Stage 7: the built-in Turnip's low GPU priority switched (--test-arg on|off).
+                gpuDrivers.select("@turnip")
+                gpuDrivers.setLowPriority(arg === "on")
+                console.log("GPU low priority: " + gpuDrivers.lowPriority + ", in use: " + gpuDrivers.lowPriorityActive)
                 stack.push(base + "GpuDriversPage.qml")
             }
             else if (page === "gpu-roundtrip") {
