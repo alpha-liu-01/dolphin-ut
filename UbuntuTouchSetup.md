@@ -272,6 +272,10 @@ support), which Dolphin's own Linux build uses too.
   the release build, not the development one.
 - **"no built-in Turnip: run sh ut/mesa/build-turnip.sh first"** from `build-click.sh`: every click
   carries the built-in Turnip, which is built separately (section 4).
+- **A game is slow at any resolution, and the App Log says "CPU boost 1024 (uclamp_min) on 0
+  threads":** the phone's kernel refuses the boost to apps (newer Android kernels). Dolphin then
+  asks the system service `io.github.alphaliu01.utdeck.Boost1`, which the phone's port has to
+  provide; the App Log says whether it answered.
 - **The app does not open from the drawer after `install-click.sh`:** look at its output in the
   session journal (`sh /home/phablet/dolphin-ut-probe/click-log.sh` on the phone).
 

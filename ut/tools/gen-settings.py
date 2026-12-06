@@ -376,6 +376,22 @@ insert_after("CONFIG_GENERAL", lambda i: i.get("setting") == "BooleanSetting.MAI
     "description": "Keeps the CPU clocked up while a game runs (Ubuntu Touch has no game mode). "
                    "Maximum doubled the speed of demanding games in testing.",
     "entries": ["Off", "Medium", "Maximum"], "values": [0, 512, 1024]})
+# Stage 7: clock ceilings while a game runs (CpuClocks.h), only on phones whose port offers them.
+virtual("Virtual.CPU_CLOCKS", "int", 0)
+virtual("Virtual.CPU_CLOCKS_CUSTOM", "int", 60)
+insert_after("CONFIG_GENERAL", lambda i: i.get("setting") == "Virtual.CPU_BOOST", {
+    "type": "choice", "setting": "Virtual.CPU_CLOCKS", "title": "CPU Clocks",
+    "description": "How fast the CPU may run while a game runs. The boost still keeps the game on "
+                   "the fastest core; a lower limit runs it there more slowly, with less power and "
+                   "heat. If a game slows down, choose a higher one.",
+    "entries": ["Full speed", "High (80 %)", "Balanced (60 %)", "Light (45 %)", "Custom"],
+    "values": [0, 80, 60, 45, 1], "visibleIf": "Virtual.CPU_CLOCKS_AVAILABLE"})
+insert_after("CONFIG_GENERAL", lambda i: i.get("setting") == "Virtual.CPU_CLOCKS", {
+    "type": "slider", "setting": "Virtual.CPU_CLOCKS_CUSTOM", "title": "Custom CPU Clocks",
+    "description": "The fastest core's limit, as a share of its top clock. The other cores are "
+                   "limited along with it.",
+    "min": 30, "max": 100, "units": "%", "step": 5, "percent": False,
+    "visibleIf": "Virtual.CPU_CLOCKS_CUSTOM_SHOWN"})
 virtual("Virtual.DSP_ENGINE", "int", 0)
 menus["CONFIG_AUDIO"]["items"].insert(0, {
     "type": "choice", "setting": "Virtual.DSP_ENGINE", "title": strings["dsp_emulation_engine"],

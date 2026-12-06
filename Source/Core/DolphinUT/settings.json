@@ -128,6 +128,39 @@
      ]
     },
     {
+     "type": "choice",
+     "setting": "Virtual.CPU_CLOCKS",
+     "title": "CPU Clocks",
+     "description": "How fast the CPU may run while a game runs. The boost still keeps the game on the fastest core; a lower limit runs it there more slowly, with less power and heat. If a game slows down, choose a higher one.",
+     "entries": [
+      "Full speed",
+      "High (80 %)",
+      "Balanced (60 %)",
+      "Light (45 %)",
+      "Custom"
+     ],
+     "values": [
+      0,
+      80,
+      60,
+      45,
+      1
+     ],
+     "visibleIf": "Virtual.CPU_CLOCKS_AVAILABLE"
+    },
+    {
+     "type": "slider",
+     "setting": "Virtual.CPU_CLOCKS_CUSTOM",
+     "title": "Custom CPU Clocks",
+     "description": "The fastest core's limit, as a share of its top clock. The other cores are limited along with it.",
+     "min": 30,
+     "max": 100,
+     "units": "%",
+     "step": 5,
+     "percent": false,
+     "visibleIf": "Virtual.CPU_CLOCKS_CUSTOM_SHOWN"
+    },
+    {
      "type": "switch",
      "setting": "BooleanSetting.MAIN_ENABLE_CHEATS",
      "title": "Enable Cheats",
@@ -3592,6 +3625,26 @@
    "section": "",
    "key": "",
    "default": 1024,
+   "dynamic": false,
+   "expression": null,
+   "virtual": true
+  },
+  "Virtual.CPU_CLOCKS": {
+   "type": "int",
+   "file": "",
+   "section": "",
+   "key": "",
+   "default": 0,
+   "dynamic": false,
+   "expression": null,
+   "virtual": true
+  },
+  "Virtual.CPU_CLOCKS_CUSTOM": {
+   "type": "int",
+   "file": "",
+   "section": "",
+   "key": "",
+   "default": 60,
    "dynamic": false,
    "expression": null,
    "virtual": true

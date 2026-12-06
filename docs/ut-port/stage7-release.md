@@ -13,6 +13,7 @@ Added 2026-11-17 (the user): work around the first OpenStore release, some of it
 | RetroAchievements' on-screen tests | when a tester is found | deferred (6.7) |
 | Whether the installed click leaves itself out of "Send to Another App" | with the next click build | open (6.5) |
 | A Linux (glibc) Turnip, as UTDeck uses, shipped as a built-in driver choice | 2026-12-01 (the user) | in both clicks; checked over adb on the stone (below); on-screen test S7-M10 pending |
+| The CPU boost on the OnePlus Ace 5 (the kernel refuses it to apps), and a CPU Clocks setting (clock ceilings, as UTDeck's profiles) | 2026-12-05 (the user) | through the phone's `Boost1` and `Performance1` services; in both clicks (2609.281), checked on the Ace 5 (below) |
 
 ## The in-game menu button
 
@@ -390,3 +391,54 @@ Reading them:
 4. Lock the phone during the game and unlock it; switch to another app and back. Does the game come back?
 5. Back on the GPU Driver page, is **Low GPU Priority** shown under the drivers, and off? Switch it on and restart: does the top line say "at a low GPU priority"? Play again; while the game runs, pull down the indicators and swipe the app switcher open and closed: are Lomiri's animations smoother than with the switch off? Is the game as smooth?
 6. Choose "System driver" again and restart. Does the app go back to it?
+
+## The CPU boost on the OnePlus Ace 5 (2026-12-05)
+
+### The report
+
+The user, on the OnePlus Ace 5 (giuliac-ut, kernel 6.1): Need for Speed: Most Wanted (PAL) ran at 39 VPS of 50 at any internal resolution, so the CPU was the limit, and the CPU boost seemed not to work.
+
+### Why
+
+- The boost (3.0, 3.6) sets `uclamp_min` on the app's own threads with `sched_setattr`, which needed no privilege on the stone's and the Nothing Phone (1)'s kernels.
+- This phone's Android 6.1 kernel refuses clamp changes without `CAP_SYS_NICE` (`user_check_sched_setscheduler`, "Can't change util-clamps"; giuliac-ut's `stage3-display-performance.md`, item 12). Every call failed with `EPERM`, and the log line said "on 0 threads".
+- Read on the running game (2609.280.2x): all 38 threads at `uclamp.min 0`. The CPU thread was at 70 % on an A520 or an A720 at 0.85 to 1.25 GHz, and the X4 sat at its lowest clock (672 MHz).
+- The port already has the answer for UTDeck, which hit the same wall: `io.github.alphaliu01.utdeck.Boost1` (system bus, started by D-Bus, root). Its `ClampThreads(u util_min, au tids) -> (u done, u refused)` sets the clamp only on threads whose real and effective user are the caller's, so it does nothing an app could not do on a kernel without the check. Dolphin's click is unconfined (`dolphin-ut.apparmor`: template `unconfined`), so it may call it.
+
+### The fix (`CpuBoost.{h,cpp}`, `Emulator.cpp`)
+
+- `CpuBoost::Apply` tries `sched_setattr` first, as before. The threads the kernel refuses with `EPERM` are handed to `Boost1` in one asynchronous call, so the GUI thread never waits for the service to start.
+- It remembers which threads already have the value. The 5 s re-application then reaches only new threads (shader compilers and others), and the service is asked only for those.
+- If the service fails (a phone whose kernel refuses the clamp but has no such service), the App Log says so once, and the service is not asked again until the value changes. The threads then stay unboosted, as before.
+- The App Log line now reads "CPU boost 1024 (uclamp_min) on N threads, M refused by the kernel and handed to the system's boost service", then "CPU boost 1024 set on M threads through io.github.alphaliu01.utdeck.Boost1 (0 refused)".
+- Phones whose kernel allows the clamp (the stone, the Nothing Phone (1)) are unchanged: nothing goes to D-Bus.
+
+### Checked over adb (the Ace 5, 24.04-2.x)
+
+| | CPU thread | Video thread | X4 clock |
+| --- | --- | --- | --- |
+| 2609.280.2x, no clamp (`EPERM`) | 70 % of a core, on cpu1 (A520) or cpu5 (A720) | 55 %, cpu5 or cpu6 | 672 MHz |
+| The same game, the clamp set through `Boost1` by hand (`busctl`, as phablet) | 45 %, **cpu7 (the X4)** | 32 %, cpu2 | **3302 MHz** |
+
+### CPU Clocks: a limit under the boost (`CpuClocks.{h,cpp}`)
+
+The user, after the fix: boost or no boost is not flexible enough on a phone like this. Dolphin does not fill the X4, and the boost runs it at 3.3 GHz anyway. The user chose fixed choices, as UTDeck's clock profiles, with the CPUs only (the GPU keeps its own governor).
+
+- **The setting:** Config → General → **CPU Clocks**, under CPU Boost, global and per game: Full speed (the default: no limit, as before), High (80 %), Balanced (60 %), Light (45 %), Custom (a slider, 30 to 100 %). Stored as `[UbuntuTouch] CPUClocks` (0 full speed, 1 custom, otherwise the percentage) and `CPUClocksCustom`.
+- **Only where the phone offers it:** both items are hidden unless the system bus can start `io.github.alphaliu01.utdeck.Performance1` (the giuliac-ut port's service; `visibleIf` on a read-only binding). On the stone and the Nothing Phone (1) nothing changes.
+- **How:** while the game runs, Dolphin holds `HoldProfile(0, ceilings, its own pid)`: level 0 (the port's own thermal rules), released when the game pauses or stops, and ended by the service if Dolphin dies. The calls are asynchronous. The clock tables come from the service's `Tables` property (version 2), read once.
+- **The ceilings by role, never by phone**, as UTDeck's `auto` recipe (stage 6.9): the biggest core (by `cpu_capacity`) at the chosen share of its top clock, the next largest cluster at the same clock, the smallest cores at half the share, any cluster between at 37/60 of it. The service rounds each down to an entry of its table. On the Ace 5 at 60 % that is UTDeck's recipe: the X4 1939 MHz, cpu2-4 1920, cpu5-6 1075, the A520s 672.
+- **The boost stays on** under a limit (UTDeck turns its boost off under a profile; Dolphin needs it to keep the emulation on the X4). With `uclamp_min` 1024 the core then runs at its ceiling.
+- A hold also lifts the vendor's `sched_fmax_cap` (the service's design); under these ceilings that changes nothing.
+
+Checked on the Ace 5 (the user set Balanced for Need for Speed, PAL, and played; read over adb):
+
+| | CPU thread | Video thread | Clock limits (policy0, 2, 5, 7) | Speed |
+| --- | --- | --- | --- | --- |
+| Boost only (above) | 45 % of a core, cpu7 at 3302 MHz | 32 %, cpu2 | none | |
+| Boost and Balanced | 53 %, cpu7 or cpu2, both at about 1.93 GHz | 38 % | 672, 1920, 1075, 1939 MHz | 50 VPS of 50 (the user) |
+
+The App Log, in order: "CPU boost 1024 (uclamp_min) on 0 threads, 38 refused by the kernel and handed to the system's boost service", "CPU boost 1024 set on 38 threads through io.github.alphaliu01.utdeck.Boost1 (0 refused)", "CPU clocks 60 %: ceilings (kHz) policy0 672000, policy2 1920000, policy5 1075200, policy7 1939200 (hold 1)". The service's `Ceilings` property read the same.
+
+Not measured yet: the power against the boost alone, and a longer run.
+

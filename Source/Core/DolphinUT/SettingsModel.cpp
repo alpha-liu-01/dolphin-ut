@@ -32,6 +32,7 @@
 #include "Core/PowerPC/JitInterface.h"
 #include "Core/System.h"
 #include "DolphinUT/CpuBoost.h"
+#include "DolphinUT/CpuClocks.h"
 #include "DolphinUT/Emulator.h"
 #include "DolphinUT/Storage.h"
 #include "UICommon/UICommon.h"
@@ -117,6 +118,16 @@ Binding Bind(std::shared_ptr<Config::Info<T>> info)
 void AddVirtualSettings(std::map<std::string, Binding>& bindings)
 {
   bindings["Virtual.CPU_BOOST"] = Bind(CpuBoost::UT_CPU_BOOST);
+  // Clock ceilings (stage 7), only where the phone offers them; the custom share only when chosen.
+  bindings["Virtual.CPU_CLOCKS"] = Bind(CpuClocks::UT_CPU_CLOCKS);
+  bindings["Virtual.CPU_CLOCKS_CUSTOM"] = Bind(CpuClocks::UT_CPU_CLOCKS_CUSTOM);
+  const auto read_only = [](std::function<bool()> get) {
+    return Binding{[get] { return QVariant(get()); }, [](bool, const QVariant&) {},
+                   [] { return false; }, [](bool) {}};
+  };
+  bindings["Virtual.CPU_CLOCKS_AVAILABLE"] = read_only([] { return CpuClocks::Available(); });
+  bindings["Virtual.CPU_CLOCKS_CUSTOM_SHOWN"] = read_only(
+      [] { return CpuClocks::Available() && Config::Get(CpuClocks::UT_CPU_CLOCKS) == 1; });
 
   // DSP engine: 0 HLE, 1 LLE recompiler, 2 LLE interpreter (DSPHLE, DSP.EnableJIT).
   bindings["Virtual.DSP_ENGINE"] = {

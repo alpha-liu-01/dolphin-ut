@@ -11,6 +11,8 @@ add_executable(dolphin-ut
   Controllers.cpp
   CpuBoost.cpp
   CpuBoost.h
+  CpuClocks.cpp
+  CpuClocks.h
   Controllers.h
   Emulator.cpp
   Emulator.h

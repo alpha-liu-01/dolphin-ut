@@ -4,6 +4,7 @@
 #include "DolphinUT/Emulator.h"
 
 #include "DolphinUT/CpuBoost.h"
+#include "DolphinUT/CpuClocks.h"
 
 #include <algorithm>
 #include <atomic>
@@ -129,7 +130,7 @@ Emulator::Emulator(LomiriIntegration* lomiri, QObject* parent) : QObject(parent)
       return;
     // Threads started since (shader compilers, …) get the boost too.
     if (m_cpu_boost > 0)
-      CpuBoost::Apply(m_cpu_boost);
+      CpuBoost::Apply(m_cpu_boost, [this](const QString& line) { appendLog(line); });
 #ifdef DOLPHIN_UT_DEV_TOOLS
     // Development builds only (stage 7): the speed every 5 s in the log.
     const PerformanceMetrics& perf = system.GetPerfMetrics();
@@ -480,10 +481,20 @@ void Emulator::OnCoreStateChanged(Core::State state)
   if (boost != m_cpu_boost)
   {
     m_cpu_boost = boost;
-    appendLog(QStringLiteral("CPU boost %1 (uclamp_min) on %2 threads")
+    const CpuBoost::Result applied =
+        CpuBoost::Apply(boost, [this](const QString& line) { appendLog(line); });
+    appendLog(QStringLiteral("CPU boost %1 (uclamp_min) on %2 threads%3")
                   .arg(boost)
-                  .arg(CpuBoost::Apply(boost)));
+                  .arg(applied.direct)
+                  .arg(applied.service > 0 ?
+                           QStringLiteral(", %1 refused by the kernel and handed to the "
+                                          "system's boost service")
+                               .arg(applied.service) :
+                           QString()));
   }
+  // Clock ceilings (stage 7, CpuClocks.h): held while the game runs, as the boost.
+  CpuClocks::Apply(state == Core::State::Running ? CpuClocks::Percent() : 0,
+                   [this](const QString& line) { appendLog(line); });
 
   if (state == Core::State::Running || state == Core::State::Paused)
   {
