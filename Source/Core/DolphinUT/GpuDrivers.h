@@ -40,6 +40,14 @@ class GpuDrivers : public QObject
   // The low GPU priority setting (built-in Turnip only), and whether this run uses it.
   Q_PROPERTY(bool lowPriority READ GetLowPriority NOTIFY changed)
   Q_PROPERTY(bool lowPriorityActive READ GetLowPriorityActive CONSTANT)
+  // Stage 5 (docs/linux-mobile/stage5-gpu.md): whether driver packages (Android builds, loaded through
+  // libhybris by ut/vkdriver) can be used here. Only on Ubuntu Touch: Droidian's libhybris has no
+  // Vulkan.
+  Q_PROPERTY(bool packagesSupported READ PackagesSupported CONSTANT)
+  // The system's Vulkan driver as Vulkan names it ("Turnip Adreno (TM) 619, Mesa 26.3.1"), "" if the
+  // system has none, or "?" if it cannot be asked in this run (another driver is in use). Linux
+  // builds only; Ubuntu Touch's is the phone's Qualcomm driver through libhybris.
+  Q_PROPERTY(QString systemDriver READ GetSystemDriver CONSTANT)
 
 public:
   // In main(), after the user folder is set and before QGuiApplication (libhybris starts with
@@ -59,6 +67,8 @@ public:
   QString GetFolder() const;
   bool GetLowPriority() const;
   bool GetLowPriorityActive() const;
+  bool PackagesSupported() const;
+  QString GetSystemDriver() const;
 
   // Installs the package at PATH: {ok, id, name, error}. A package with the same name and version
   // replaces the installed one.

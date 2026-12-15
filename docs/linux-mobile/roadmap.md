@@ -187,7 +187,7 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 3: the platform layer
 
-**Built 2026-12-15:** `stage3-platform.md`. Checked over ssh; the lock, rumble and launcher checks are the user's. The app id is `io.github.alphaliu01.dolphin-mobile` (see there).
+**Done 2026-12-15:** `stage3-platform.md`. The app id is `io.github.alphaliu01.dolphin-mobile` (see there).
 
 **Goal:** `LomiriIntegration` becomes an interface with two implementations, Lomiri and freedesktop. The rest of the frontend no longer reads `APP_ID` or calls Lomiri's D-Bus services.
 
@@ -216,7 +216,7 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 4: the game window on Phosh
 
-**Started 2026-12-15:** `stage4-game-window.md` (a turned buffer, logical sizes taken for device pixels, covers after a rotation).
+**Done 2026-12-15:** `stage4-game-window.md`.
 
 **Goal:** a game fullscreen, at the panel's native resolution, in landscape, with the touch overlay where it is drawn.
 
@@ -236,6 +236,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 **Exit check:** a GameCube game and a Wii game at full screen and native resolution in landscape, with the overlay working, on both the GL and Vulkan backends.
 
 ### Stage 5: the GPU paths
+
+**Done 2026-12-15:** `stage5-gpu.md`.
 
 **Goal:** both backends at their best on Droidian, and the right choices offered on each system.
 

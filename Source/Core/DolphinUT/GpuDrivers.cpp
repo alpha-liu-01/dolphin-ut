@@ -9,6 +9,12 @@
 #include <string>
 #include <vector>
 
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+#include <dlfcn.h>
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
+#endif
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -190,6 +196,81 @@ std::string GpuDrivers::ApplyAtStart()
     return "GPU driver " + folder + ": not in use, " + error;
   }
   return "GPU driver " + folder + ": in use";
+}
+
+bool GpuDrivers::PackagesSupported() const
+{
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  return false;
+#else
+  return true;
+#endif
+}
+
+QString GpuDrivers::GetSystemDriver() const
+{
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  // Asked once, and only while this run uses the system's loader: with the built-in Turnip chosen,
+  // libvulkan.so.1 is already its loader, restricted to its driver (VK_DRIVER_FILES).
+  static const QString name = [] {
+    if (!s_active.isEmpty())
+      return QStringLiteral("?");
+    void* const library = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+    if (!library)
+      return QString();
+    const auto get_proc =
+        reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
+    if (!get_proc)
+      return QString();
+    const auto create =
+        reinterpret_cast<PFN_vkCreateInstance>(get_proc(nullptr, "vkCreateInstance"));
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.pApplicationName = "dolphin-ut GPU driver page";
+    app.apiVersion = VK_API_VERSION_1_1;
+    VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    info.pApplicationInfo = &app;
+    VkInstance instance = VK_NULL_HANDLE;
+    if (!create || create(&info, nullptr, &instance) != VK_SUCCESS)
+      return QString();
+    const auto destroy =
+        reinterpret_cast<PFN_vkDestroyInstance>(get_proc(instance, "vkDestroyInstance"));
+    const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
+        get_proc(instance, "vkEnumeratePhysicalDevices"));
+    const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+        get_proc(instance, "vkGetPhysicalDeviceProperties"));
+    const auto properties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+        get_proc(instance, "vkGetPhysicalDeviceProperties2"));
+    QString result;
+    uint32_t count = 1;
+    VkPhysicalDevice device = VK_NULL_HANDLE;
+    if (enumerate && properties &&
+        (enumerate(instance, &count, &device) == VK_SUCCESS ||
+         enumerate(instance, &count, &device) == VK_INCOMPLETE) &&
+        count > 0 && device != VK_NULL_HANDLE)
+    {
+      VkPhysicalDeviceProperties device_properties{};
+      properties(device, &device_properties);
+      result = QString::fromUtf8(device_properties.deviceName);
+      // The driver's own name and version (Vulkan 1.2's driver properties), where offered.
+      if (properties2 && VK_API_VERSION_MINOR(device_properties.apiVersion) >= 2)
+      {
+        VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 both{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        both.pNext = &driver;
+        properties2(device, &both);
+        if (driver.driverInfo[0] != '\0')
+          result += QStringLiteral(", ") + QString::fromUtf8(driver.driverInfo);
+      }
+    }
+    if (destroy)
+      destroy(instance, nullptr);
+    // The loader and its driver stay loaded: drivers do not always unload cleanly.
+    return result;
+  }();
+  return name;
+#else
+  return {};
+#endif
 }
 
 GpuDrivers::GpuDrivers(QObject* parent) : QObject(parent)

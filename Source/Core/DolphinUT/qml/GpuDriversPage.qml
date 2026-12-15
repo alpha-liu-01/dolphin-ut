@@ -120,7 +120,13 @@ Page {
                 ListItemLayout {
                     id: systemLayout
                     title.text: "System driver"
-                    summary.text: "The phone's own Qualcomm driver."
+                    // Linux phones (stage 5): the driver the system's Vulkan loader finds, by its name.
+                    summary.text: platform.name !== "linux" ? "The phone's own Qualcomm driver." :
+                                  gpuDrivers.systemDriver === "?" ? "The system's Vulkan driver." :
+                                  gpuDrivers.systemDriver === "" ? "This system has no Vulkan driver: Vulkan needs another one." :
+                                  "The system's Vulkan driver: " + gpuDrivers.systemDriver + "."
+                    summary.wrapMode: Text.Wrap
+                    summary.maximumLineCount: 3
                     Icon {
                         SlotsLayout.position: SlotsLayout.Trailing
                         width: units.gu(2.5)
@@ -191,7 +197,9 @@ Page {
 
             Item {
                 width: parent.width
-                height: units.gu(8)
+                // Driver packages: Ubuntu Touch only (stage 5 of docs/linux-mobile/roadmap.md).
+                visible: gpuDrivers.packagesSupported
+                height: visible ? units.gu(8) : 0
                 Button {
                     anchors.centerIn: parent
                     text: "Install Driver…"
@@ -217,10 +225,12 @@ Page {
                 text: (gpuDrivers.drivers.length > 0 && gpuDrivers.drivers[0].builtin ?
                            "Mesa Turnip (built in) comes with Dolphin: Mesa's open-source driver for " +
                            "Adreno GPUs, built for " + (platform.name === "linux" ? "Linux phones" : "Ubuntu Touch") + ". " : "") +
-                      "Driver packages are zip files with a meta.json, the format of the Android app " +
-                      "(for example Mesa Turnip builds for Adreno). Other drivers are not tested by " +
-                      "Dolphin: if games fail with one, choose the system driver. Swipe an installed " +
-                      "driver to the right to remove it."
+                      (gpuDrivers.packagesSupported ?
+                           "Driver packages are zip files with a meta.json, the format of the Android app " +
+                           "(for example Mesa Turnip builds for Adreno). Other drivers are not tested by " +
+                           "Dolphin: if games fail with one, choose the system driver. Swipe an installed " +
+                           "driver to the right to remove it." :
+                           "The OpenGL ES video backend always uses the system's own driver; this choice is for Vulkan.")
             }
         }
     }

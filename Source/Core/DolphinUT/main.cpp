@@ -238,7 +238,9 @@ int main(int argc, char** argv)
   engine.rootContext()->setContextProperty(QStringLiteral("platform"), platform.get());
   engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
   engine.rootContext()->setContextProperty(QStringLiteral("gpuDrivers"), &gpu_drivers);
-  storage.SetDriverInstaller([&gpu_drivers](const QString& path) { return gpu_drivers.install(path); });
+  // Stage 6.8: driver packages shared from other apps; only where packages can be used (stage 5).
+  if (gpu_drivers.PackagesSupported())
+    storage.SetDriverInstaller([&gpu_drivers](const QString& path) { return gpu_drivers.install(path); });
   engine.rootContext()->setContextProperty(QStringLiteral("wiiSystem"), &wii_system);
   engine.rootContext()->setContextProperty(QStringLiteral("cheats"), &cheats);
   engine.rootContext()->setContextProperty(QStringLiteral("riivolution"), &riivolution);

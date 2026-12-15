@@ -168,10 +168,12 @@ Earlier today a test instance started beside a running one hung on the shared us
 - Landscape, upright and turned: picture and touch controls right in every position.
 - The library's search brings up the keyboard.
 
-**Pending:**
+**Then (the user, 2026-12-15), all pass:**
 1. **Auto,** now the default on Linux: the portrait layout upright, the landscape picture when turned.
-2. **Reverse and Portrait,** if you like.
-3. **Second start:** with Dolphin open, tap its icon again. The open one should come to the front, and no second one should stay running.
-4. **During a game:** squeekboard shouldn't appear, and the sound should play without crackling.
+2. **Reverse and Portrait.**
+3. **Second start:** with Dolphin open, tapping its icon brings the open one to the front.
+4. **During a game:** no keyboard, and clean sound.
+
+Stage 4 is done.
 
 **Seen on the way.** A Dolphin started from the app grid was still running (pid 3951, 7 minutes), and a test instance started beside it hung on start-up: both use the same user folder. With the user's agreement it was closed with SIGINT. The app has no guard against a second instance.

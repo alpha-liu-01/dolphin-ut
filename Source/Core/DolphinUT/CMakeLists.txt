@@ -87,6 +87,8 @@ if(DOLPHIN_UT_PLATFORM STREQUAL "ubuntu-touch")
 elseif(DOLPHIN_UT_PLATFORM STREQUAL "linux")
   target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_PLATFORM_LINUX)
   target_sources(dolphin-ut PRIVATE FreedesktopIntegration.cpp FreedesktopIntegration.h)
+  # The GPU Driver page asks the system's Vulkan driver its name (GpuDrivers::GetSystemDriver).
+  target_include_directories(dolphin-ut PRIVATE ${PROJECT_SOURCE_DIR}/Externals/Vulkan-Headers/include)
 else()
   message(FATAL_ERROR "DOLPHIN_UT_PLATFORM must be ubuntu-touch or linux, not '${DOLPHIN_UT_PLATFORM}'")
 endif()

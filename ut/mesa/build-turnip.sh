@@ -14,6 +14,9 @@
 #   0002  One KGSL submission per command buffer (KGSL's 2 s limit applies per submission).
 #   0005  Only the RGBA byte order on android_wlegl (BGRA would be blended by Lomiri).
 #   0007  GPU timestamps for calibrated timestamps on KGSL.
+#   0012  Draw straight into the android_wlegl gralloc buffers instead of copying into them (UTDeck's
+#         optimization A, docs/linux-mobile/stage5-gpu.md); UTDECK_WLEGL_DIRECT=0 keeps the copy.
+#   0018  Those buffers as tall as the driver's layout needs (heights not a multiple of 4).
 # Meson options as UTDeck's build: Vulkan only, KGSL only, Wayland only, no driconf (xmlconfig).
 #
 # The loader is Ubuntu noble's libvulkan1 (pinned version and checksum below), the same as UTDeck's
@@ -87,7 +90,7 @@ cat > "$out/meta.json" <<EOF
     "name": "Mesa Turnip (built in)",
     "driverVersion": "Mesa $version",
     "vendor": "Mesa",
-    "description": "Mesa's open-source Vulkan driver for Adreno GPUs, built for Ubuntu Touch (Vulkan $api). Loaded without libhybris."
+    "description": "Mesa's open-source Vulkan driver for Adreno GPUs, on Qualcomm's KGSL kernel driver (Vulkan $api). Loaded without libhybris."
 }
 EOF
 {
