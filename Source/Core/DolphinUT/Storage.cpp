@@ -196,7 +196,7 @@ QVariantList Storage::places() const
   return result;
 }
 
-bool Storage::importFiles(const QVariantList& urls)
+bool Storage::importFiles(const QVariantList& urls, bool keepOriginals)
 {
   if (m_importing)
     return false;
@@ -210,8 +210,8 @@ bool Storage::importFiles(const QVariantList& urls)
     m_import_thread.join();
   m_importing = true;
   emit importingChanged();
-  m_import_thread = std::thread([this, paths] {
-    QVariantMap result = ImportFiles(paths);
+  m_import_thread = std::thread([this, paths, keepOriginals] {
+    QVariantMap result = ImportFiles(paths, keepOriginals);
     QMetaObject::invokeMethod(this, [this, result = std::move(result)] {
       m_importing = false;
       emit importingChanged();
@@ -221,7 +221,7 @@ bool Storage::importFiles(const QVariantList& urls)
   return true;
 }
 
-QVariantMap Storage::ImportFiles(const QStringList& paths)
+QVariantMap Storage::ImportFiles(const QStringList& paths, bool keep_originals)
 {
   QStringList imported;
   QStringList drivers;
@@ -269,7 +269,7 @@ QVariantMap Storage::ImportFiles(const QStringList& paths)
     const QString target = games.filePath(FreeName(games, name));
     // The same file system (content-hub's store is in ~/.cache): a rename, even for a 4 GB disc.
     const char* how = "moved";
-    bool ok = QFile::rename(path, target);
+    bool ok = !keep_originals && QFile::rename(path, target);
     if (!ok)
     {
       how = "linked";

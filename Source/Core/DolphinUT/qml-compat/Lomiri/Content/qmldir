@@ -1,0 +1,5 @@
+module Lomiri.Content
+singleton ContentHub 1.3 ContentHub.qml
+ContentTransfer 1.3 ContentTransfer.qml
+ContentType 1.3 ContentType.qml
+ContentHandler 1.3 ContentHandler.qml

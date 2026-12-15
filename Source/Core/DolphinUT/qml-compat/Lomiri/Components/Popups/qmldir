@@ -1,0 +1,3 @@
+module Lomiri.Components.Popups
+singleton PopupUtils 1.3 PopupUtils.qml
+Dialog 1.3 Dialog.qml

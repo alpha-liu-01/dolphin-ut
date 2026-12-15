@@ -89,6 +89,27 @@ else()
 endif()
 message(STATUS "dolphin-ut frontend platform: ${DOLPHIN_UT_PLATFORM}")
 
+# Linux phones without Lomiri (stage 2): the Lomiri.Components stand-in (LomiriCompat.h; its QML in
+# qml-compat/, found under qrc:/lomiri-compat) and the pages that differ there (qml/+linux/, picked
+# by the "linux" file selector).
+if(DOLPHIN_UT_PLATFORM STREQUAL "linux")
+  find_package(Qt6 REQUIRED COMPONENTS Svg)
+  target_sources(dolphin-ut PRIVATE LomiriCompat.cpp LomiriCompat.h)
+  target_link_libraries(dolphin-ut PRIVATE Qt6::Svg)
+  file(GLOB_RECURSE DOLPHIN_UT_LOMIRI_COMPAT CONFIGURE_DEPENDS
+       RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/qml-compat/*")
+  qt_add_resources(dolphin-ut "lomiri_compat"
+    PREFIX "/lomiri-compat"
+    BASE qml-compat
+    FILES ${DOLPHIN_UT_LOMIRI_COMPAT}
+  )
+  qt_add_resources(dolphin-ut "linux_pages"
+    PREFIX "/qt/qml/DolphinUT/qml"
+    BASE qml
+    FILES qml/+linux/ImportPage.qml qml/+linux/SharePage.qml
+  )
+endif()
+
 # QTP0001: put the module under qrc:/qt/qml/, which is on the QML import path, so
 # QQmlApplicationEngine::loadFromModule("DolphinUT", "Main") finds it.
 qt_policy(SET QTP0001 NEW)

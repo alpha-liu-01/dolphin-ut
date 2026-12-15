@@ -42,6 +42,9 @@
 #include "DolphinUT/Figures.h"
 #include "Core/AchievementManager.h"
 #include "DolphinUT/LomiriIntegration.h"
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+#include "DolphinUT/LomiriCompat.h"
+#endif
 #include <OptionParser.h>
 
 #include "Core/Core.h"
@@ -208,6 +211,10 @@ int main(int argc, char** argv)
   qmlRegisterType<GameListFilter>("DolphinUT.Native", 1, 0, "GameListFilter");
 
   QQmlApplicationEngine engine;
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  // No Lomiri toolkit here: its stand-in (docs/linux-mobile/stage2-toolkit.md).
+  LomiriCompat::Install(engine);
+#endif
   engine.addImageProvider(QStringLiteral("dolphin"), new GameImageProvider(&game_list));
   engine.rootContext()->setContextProperty(QStringLiteral("gameList"), &game_list);
   engine.rootContext()->setContextProperty(QStringLiteral("emulator"), &emulator);

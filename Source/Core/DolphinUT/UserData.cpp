@@ -362,6 +362,33 @@ bool UserData::resetSettings()
   return true;
 }
 
+QString UserData::copyOut(const QString& file, const QString& folder)
+{
+  const QFileInfo source(file);
+  const QDir target_folder(folder);
+  if (!source.isFile() || !target_folder.exists())
+  {
+    Emulator::LogFromAnyThread(QStringLiteral("user data: cannot copy %1 to %2").arg(file, folder));
+    return {};
+  }
+  QString name = source.fileName();
+  for (int i = 2; target_folder.exists(name); ++i)
+  {
+    name = QStringLiteral("%1 (%2)%3")
+               .arg(source.completeBaseName())
+               .arg(i)
+               .arg(source.suffix().isEmpty() ? QString() : QLatin1Char('.') + source.suffix());
+  }
+  const QString target = target_folder.filePath(name);
+  if (!QFile::copy(file, target))
+  {
+    Emulator::LogFromAnyThread(QStringLiteral("user data: copying %1 to %2 failed").arg(file, target));
+    return {};
+  }
+  Emulator::LogFromAnyThread(QStringLiteral("user data: copied %1 to %2").arg(file, target));
+  return target;
+}
+
 QString UserData::copyIn(const QString& file, const QString& folder, bool overwrite)
 {
   const QFileInfo source(file);

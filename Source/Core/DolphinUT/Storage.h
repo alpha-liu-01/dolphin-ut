@@ -67,7 +67,10 @@ public:
   // worker thread, as a copy of a disc image takes a while; importFinished reports
   // {imported: [names], drivers: [names], skipped: [{name, reason}]} (stage 6.8: GPU driver
   // packages are installed, see SetDriverInstaller).
-  Q_INVOKABLE bool importFiles(const QVariantList& urls);
+  // keepOriginals (Linux phones, where the user picks the files themselves, docs/linux-mobile/
+  // stage2-toolkit.md): never a rename, so the picked file stays where it was; a hard link (no time
+  // or space on the same file system), else a copy.
+  Q_INVOKABLE bool importFiles(const QVariantList& urls, bool keepOriginals = false);
   Q_INVOKABLE bool isGameFile(const QString& path) const { return IsGameFile(path); }
   Q_INVOKABLE bool exists(const QString& path) const;
 
@@ -84,7 +87,7 @@ signals:
 
 private:
   std::function<QVariantMap(const QString&)> m_driver_installer;
-  QVariantMap ImportFiles(const QStringList& paths);
+  QVariantMap ImportFiles(const QStringList& paths, bool keep_originals);
 
   bool m_importing = false;
   // Joined before the next import and when the app quits, so a quit waits for a copy to end.

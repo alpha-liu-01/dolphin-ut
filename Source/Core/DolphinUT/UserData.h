@@ -57,6 +57,10 @@ public:
   // Copies a file into a folder of the user data (a save state or memory card from elsewhere);
   // "" when done, else the reason. An existing file is replaced only with overwrite.
   Q_INVOKABLE QString copyIn(const QString& file, const QString& folder, bool overwrite);
+  // The other way (Linux phones, docs/linux-mobile/stage2-toolkit.md, in place of content-hub's
+  // share): copies a file of the user data into any folder, under a free name ("name (2).ext" when
+  // the name is taken). The copy's path when done, else "" (the reason is logged).
+  Q_INVOKABLE QString copyOut(const QString& file, const QString& folder);
   // Whether path lies in the user folder.
   Q_INVOKABLE bool isInUserFolder(const QString& path) const;
 

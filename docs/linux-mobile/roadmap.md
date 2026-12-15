@@ -169,6 +169,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 2: the QML toolkit
 
+**Built 2026-12-15:** `stage2-toolkit.md`. Every page loads on the phone; the touch checks are the user's.
+
 **Goal:** every page loads and works on Phosh with the toolkit chosen in decision 1.
 
 **Steps (for the recommended compatibility module):**
