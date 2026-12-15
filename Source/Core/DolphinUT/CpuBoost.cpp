@@ -41,9 +41,9 @@ struct SchedAttr
   std::uint32_t sched_util_max;
 };
 
-constexpr std::uint64_t SCHED_FLAG_KEEP_POLICY = 0x08;
-constexpr std::uint64_t SCHED_FLAG_KEEP_PARAMS = 0x10;
-constexpr std::uint64_t SCHED_FLAG_UTIL_CLAMP_MIN = 0x20;
+constexpr std::uint64_t FLAG_KEEP_POLICY = 0x08;
+constexpr std::uint64_t FLAG_KEEP_PARAMS = 0x10;
+constexpr std::uint64_t FLAG_UTIL_CLAMP_MIN = 0x20;
 
 constexpr char BOOST_SERVICE[] = "io.github.alphaliu01.utdeck.Boost1";
 constexpr char BOOST_PATH[] = "/io/github/alphaliu01/utdeck/Boost1";
@@ -108,7 +108,7 @@ Result Apply(int util_min, const std::function<void(const QString&)>& log)
 
   SchedAttr attr{};
   attr.size = sizeof(attr);
-  attr.sched_flags = SCHED_FLAG_KEEP_POLICY | SCHED_FLAG_KEEP_PARAMS | SCHED_FLAG_UTIL_CLAMP_MIN;
+  attr.sched_flags = FLAG_KEEP_POLICY | FLAG_KEEP_PARAMS | FLAG_UTIL_CLAMP_MIN;
   attr.sched_util_min = static_cast<std::uint32_t>(util_min);
   attr.sched_util_max = 1024;
 

@@ -155,6 +155,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 1: a Debian 13 arm64 build
 
+**Done 2026-12-15:** `stage1-build.md`.
+
 **Goal:** `dolphin-ut` builds against Debian trixie's arm64 Qt 6 and runs on the phone, before any frontend change. It may still fail at the missing `Lomiri.Components`.
 
 **Steps:**

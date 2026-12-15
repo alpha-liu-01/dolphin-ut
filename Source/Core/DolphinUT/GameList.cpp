@@ -401,13 +401,27 @@ void GameListFilter::SetGames(QObject* games)
   emit countChanged();
 }
 
+// Changes what filterAcceptsRow() accepts. Qt 6.10 has beginFilterChange()/endFilterChange();
+// before it (Debian 13 has 6.8.2, docs/linux-mobile/stage1-build.md) the filter is invalidated after
+// the change.
+template <typename Change>
+void GameListFilter::ChangeRowsFilter(Change change)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+  beginFilterChange();
+  change();
+  endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+  change();
+  invalidateRowsFilter();
+#endif
+}
+
 void GameListFilter::SetPlatformTab(int tab)
 {
   if (tab == m_platform_tab)
     return;
-  beginFilterChange();
-  m_platform_tab = tab;
-  endFilterChange(QSortFilterProxyModel::Direction::Rows);
+  ChangeRowsFilter([&] { m_platform_tab = tab; });
   emit changed();
   emit countChanged();
 }
@@ -416,9 +430,7 @@ void GameListFilter::SetSearchText(const QString& text)
 {
   if (text == m_search_text)
     return;
-  beginFilterChange();
-  m_search_text = text;
-  endFilterChange(QSortFilterProxyModel::Direction::Rows);
+  ChangeRowsFilter([&] { m_search_text = text; });
   emit changed();
   emit countChanged();
 }

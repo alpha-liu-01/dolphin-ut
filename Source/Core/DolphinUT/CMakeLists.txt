@@ -74,6 +74,21 @@ if(DOLPHIN_UT_DEV_TOOLS)
   target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_DEV_TOOLS)
 endif()
 
+# The platform the frontend is built for (docs/linux-mobile/roadmap.md, stage 1): "ubuntu-touch"
+# (Lomiri, the click) or "linux" (other Linux phones with a mobile shell, such as Phosh on Droidian
+# or Mobian). Only the platform layer and the QML toolkit differ; the pages and the emulator are
+# shared.
+set(DOLPHIN_UT_PLATFORM "ubuntu-touch" CACHE STRING "Platform of the dolphin-ut frontend: ubuntu-touch or linux")
+set_property(CACHE DOLPHIN_UT_PLATFORM PROPERTY STRINGS ubuntu-touch linux)
+if(DOLPHIN_UT_PLATFORM STREQUAL "ubuntu-touch")
+  target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_PLATFORM_UBUNTU_TOUCH)
+elseif(DOLPHIN_UT_PLATFORM STREQUAL "linux")
+  target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_PLATFORM_LINUX)
+else()
+  message(FATAL_ERROR "DOLPHIN_UT_PLATFORM must be ubuntu-touch or linux, not '${DOLPHIN_UT_PLATFORM}'")
+endif()
+message(STATUS "dolphin-ut frontend platform: ${DOLPHIN_UT_PLATFORM}")
+
 # QTP0001: put the module under qrc:/qt/qml/, which is on the QML import path, so
 # QQmlApplicationEngine::loadFromModule("DolphinUT", "Main") finds it.
 qt_policy(SET QTP0001 NEW)

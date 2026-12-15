@@ -137,6 +137,9 @@ protected:
   bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
 private:
+  template <typename Change>
+  void ChangeRowsFilter(Change change);
+
   int m_platform_tab = -1;  // -1: all
   QString m_search_text;
 };
