@@ -17,6 +17,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QSizeF>
+#include <QTransform>
 
 #include "Common/CommonTypes.h"
 #include "Common/HookableEvent.h"
@@ -76,8 +77,8 @@ public:
   int GetControllerIndex() const;
   // Sizes in physical pixels.
   void SetWindowSize(QSizeF window_size);
-  void HandleTouch(const QList<QEventPoint>& points, QSizeF window_size, qreal device_pixel_ratio,
-                   bool cancel);
+  void HandleTouch(const QList<QEventPoint>& points, QSizeF window_size,
+                   const QTransform& to_layout, bool cancel);
 
 private:
   struct Image

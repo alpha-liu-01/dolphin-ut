@@ -19,7 +19,7 @@
 #include "Core/Core.h"
 
 class GameWindow;
-class LomiriIntegration;
+class PlatformIntegration;
 class QWindow;
 class TouchOverlay;
 
@@ -36,7 +36,7 @@ class Emulator : public QObject
   Q_PROPERTY(bool overGame READ IsOverGame NOTIFY overGameChanged)
 
 public:
-  explicit Emulator(LomiriIntegration* lomiri, QObject* parent = nullptr);
+  explicit Emulator(PlatformIntegration* platform, QObject* parent = nullptr);
   ~Emulator() override;
 
   void SetLauncherWindow(QWindow* window);
@@ -111,6 +111,9 @@ signals:
 private:
   void OnCoreStateChanged(Core::State state);
   void OnApplicationStateChanged(Qt::ApplicationState state);
+  void OnSessionLockedChanged(bool locked);
+  // The game's orientation setting, where the shell does not turn the window (stage 4).
+  void ApplyGameOrientation();
   void OnGameWindowSizeChanged(int width, int height, float scale);
   void FinishStop();
   void Boot(const QString& path, const QString& backend, bool riivolution);
@@ -134,7 +137,7 @@ private:
            AskingThread thread);
   WindowSystemInfo MakeWindowSystemInfo(QWindow* window) const;
 
-  LomiriIntegration* m_lomiri;
+  PlatformIntegration* m_platform;
   QPointer<QWindow> m_launcher;
   GameWindow* m_game_window = nullptr;
   std::unique_ptr<TouchOverlay> m_overlay;
@@ -145,6 +148,8 @@ private:
   Common::EventHook m_state_hook;
   Core::State m_core_state = Core::State::Uninitialized;
   bool m_paused_by_app_state = false;
+  bool m_paused_by_lock = false;  // stage 3: paused while the session is locked
+  bool m_session_locked = false;
   bool m_hide_launcher = true;
   bool m_pause_when_inactive = true;
   bool m_controllers_initialized = false;

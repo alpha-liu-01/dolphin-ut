@@ -28,8 +28,8 @@ class Storage : public QObject
   Q_PROPERTY(bool importing READ IsImporting NOTIFY importingChanged)
 
 public:
-  // The click package name (APP_ID is "<package>_<app>_<version>", or a desktop file name for a
-  // non-click app), or empty when the app was not started by Lomiri (adb, scripts).
+  // The app's folder and settings name (PlatformIntegration::AppName): the click package on Ubuntu
+  // Touch (empty when not started by Lomiri: adb, scripts), "dolphin-mobile" on other Linux phones.
   static QString PackageName();
   // Qt's names, which place QSettings (~/.config/<organization>/<application>.conf) and Qt's
   // caches: a click may only write ~/.config/<package>/ and ~/.cache/<package>/.

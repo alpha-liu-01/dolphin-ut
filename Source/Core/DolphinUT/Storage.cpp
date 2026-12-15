@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -22,6 +23,7 @@
 #include "Core/Config/MainSettings.h"
 #include "DolphinUT/Emulator.h"
 #include "DolphinUT/GpuDrivers.h"
+#include "DolphinUT/PlatformIntegration.h"
 
 namespace
 {
@@ -57,13 +59,17 @@ QString FreeName(const QDir& folder, const QString& file_name)
 
 QString Storage::PackageName()
 {
-  const QString app_id = qEnvironmentVariable("APP_ID");
-  return app_id.section(QLatin1Char('_'), 0, 0);
+  return PlatformIntegration::AppName();
 }
 
 void Storage::ConfigureApplication()
 {
   const QString package = PackageName();
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  // The shell matches the window's Wayland app_id to the .desktop file of this name (its icon and
+  // name in the app switcher).
+  QGuiApplication::setDesktopFileName(PlatformIntegration::AppId());
+#endif
   if (package.isEmpty())
   {
     QCoreApplication::setOrganizationName(QStringLiteral("Dolphin Emulator"));
@@ -126,10 +132,11 @@ void Storage::SetUp()
   }
 
   Emulator::LogFromAnyThread(
-      QStringLiteral("storage: user folder %1, games %2, screenshots %3 (APP_ID %4)")
+      QStringLiteral("storage: user folder %1, games %2, screenshots %3 (app ID %4)")
           .arg(QString::fromStdString(File::GetUserPath(D_USER_IDX)), games,
                QString::fromStdString(File::GetUserPath(D_SCREENSHOTS_IDX)),
-               qEnvironmentVariable("APP_ID", QStringLiteral("not set"))));
+               PlatformIntegration::AppId().isEmpty() ? QStringLiteral("not set") :
+                                                        PlatformIntegration::AppId()));
 }
 
 void Storage::ApplyScreenshotsFolder()
@@ -156,7 +163,7 @@ Storage::~Storage()
 
 QString Storage::GetAppId() const
 {
-  return qEnvironmentVariable("APP_ID");
+  return PlatformIntegration::AppId();
 }
 
 QString Storage::GetUserFolder() const

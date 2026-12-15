@@ -12,7 +12,11 @@
 #include <QResizeEvent>
 #include <QScreen>
 #include <QTouchEvent>
+#include <qpa/qplatformnativeinterface.h>
 #include <qpa/qplatformwindow.h>
+#if __has_include(<wayland-client-protocol.h>)
+#include <wayland-client-protocol.h>
+#endif
 
 #include "DolphinUT/Emulator.h"
 #include "DolphinUT/TouchOverlay.h"
@@ -47,7 +51,7 @@ bool GameWindow::event(QEvent* event)
     if (m_overlay)
     {
       const auto* touch = static_cast<QTouchEvent*>(event);
-      m_overlay->HandleTouch(touch->points(), QSizeF(PhysicalSize()), devicePixelRatio(),
+      m_overlay->HandleTouch(touch->points(), QSizeF(RenderSize()), TouchTransform(),
                              event->type() == QEvent::TouchCancel);
     }
     event->accept();
@@ -100,9 +104,21 @@ void GameWindow::keyReleaseEvent(QKeyEvent* event)
 
 QSize GameWindow::PhysicalSize() const
 {
-  if (const QPlatformWindow* platform_window = handle())
-    return platform_window->geometry().size();
-  return size() * devicePixelRatio();
+  return PhysicalSizeOf(this);
+}
+
+QSize GameWindow::PhysicalSizeOf(const QWindow* window)
+{
+  // The platform window's geometry follows the compositor at once (QWindow::size() can lag during a
+  // rotation). It is in the surface's coordinates: device pixels under Lomiri (scale 1), logical
+  // pixels on Wayland compositors that scale (3 under Phosh on the Redmi Note 12 5G), so it is
+  // multiplied by the platform window's ratio; at 1 nothing changes.
+  if (const QPlatformWindow* platform_window = window->handle())
+  {
+    const QSizeF size = QSizeF(platform_window->geometry().size()) * platform_window->devicePixelRatio();
+    return size.toSize();
+  }
+  return (QSizeF(window->size()) * window->devicePixelRatio()).toSize();
 }
 
 // Lomiri (Mir 1.8) ignores xdg_toplevel.set_fullscreen sent before the window is first mapped, and
@@ -111,6 +127,8 @@ QSize GameWindow::PhysicalSize() const
 void GameWindow::exposeEvent(QExposeEvent* event)
 {
   QWindow::exposeEvent(event);
+  // A new surface (shown again) starts untransformed.
+  ApplyBufferTransform();
   if (isExposed() && !m_fullscreen_requested)
   {
     m_fullscreen_requested = true;
@@ -157,16 +175,134 @@ void GameWindow::SetOverlay(TouchOverlay* overlay)
 {
   m_overlay = overlay;
   if (m_overlay)
-    m_overlay->SetWindowSize(QSizeF(PhysicalSize()));
+    m_overlay->SetWindowSize(QSizeF(RenderSize()));
 }
 
 void GameWindow::resizeEvent(QResizeEvent* event)
 {
   QWindow::resizeEvent(event);
-  const QSize physical = PhysicalSize();
-  if (m_overlay)
-    m_overlay->SetWindowSize(QSizeF(physical));
-  emit SizeChanged(physical.width(), physical.height(), static_cast<float>(devicePixelRatio()));
+  UpdateBufferRotation();
+  ApplyBufferTransform();
+  ReportRenderSize();
   if (m_fullscreen_requested)
     m_fullscreen_check.start();
+}
+
+void GameWindow::ReportRenderSize()
+{
+  const QSize size = RenderSize();
+  if (m_overlay)
+    m_overlay->SetWindowSize(QSizeF(size));
+  emit SizeChanged(size.width(), size.height(), static_cast<float>(devicePixelRatio()));
+}
+
+void GameWindow::SetContentOrientation(Qt::ScreenOrientation orientation)
+{
+  if (!m_orientation_hooked)
+  {
+    // The screen turning (auto-rotate) changes the transform Qt sets for the same orientation.
+    m_orientation_hooked = true;
+    const auto hook = [this](QScreen* new_screen) {
+      if (!new_screen)
+        return;
+      // Only the transform here: the window's new size comes right after (resizeEvent), and a
+      // size worked out from the old window flipped the video backend's surface size back and forth.
+      connect(new_screen, &QScreen::orientationChanged, this, [this] {
+        UpdateBufferRotation();
+        ApplyBufferTransform();
+      });
+    };
+    hook(screen());
+    connect(this, &QWindow::screenChanged, this, hook);
+  }
+  m_content_orientation = orientation;
+  if (UpdateBufferRotation())
+    ReportRenderSize();
+  ApplyBufferTransform();
+}
+
+void GameWindow::ApplyBufferTransform()
+{
+  // Set on the surface directly, not through reportContentOrientationChange(): Qt's Wayland plugin
+  // works the transform out from wl_surface's preferred buffer transform, which phoc never sent, so
+  // it kept treating the screen as portrait and kept 270 for Landscape in a landscape screen: the
+  // picture was turned twice (docs/linux-mobile/stage4-game-window.md). Applied with the video
+  // backend's next commit.
+#if __has_include(<wayland-client-protocol.h>)
+  if (!m_orientation_hooked || !handle())
+    return;
+  auto* surface = static_cast<wl_surface*>(
+      QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", this));
+  if (!surface)
+    return;
+  wl_output_transform transform = WL_OUTPUT_TRANSFORM_NORMAL;
+  if (m_buffer_rotation == 90)
+    transform = WL_OUTPUT_TRANSFORM_90;
+  else if (m_buffer_rotation == 180)
+    transform = WL_OUTPUT_TRANSFORM_180;
+  else if (m_buffer_rotation == 270)
+    transform = WL_OUTPUT_TRANSFORM_270;
+  wl_surface_set_buffer_transform(surface, transform);
+#endif
+}
+
+bool GameWindow::UpdateBufferRotation()
+{
+  // As QtWayland's QWaylandWindow::updateBufferTransform: the content orientation against whether
+  // the screen is portrait now.
+  const bool portrait = screen() && screen()->orientation() == Qt::PortraitOrientation;
+  int rotation = 0;
+  switch (m_content_orientation)
+  {
+  case Qt::LandscapeOrientation:
+    rotation = portrait ? 270 : 0;
+    break;
+  case Qt::InvertedLandscapeOrientation:
+    rotation = portrait ? 90 : 180;
+    break;
+  case Qt::PortraitOrientation:
+    rotation = portrait ? 0 : 90;
+    break;
+  case Qt::InvertedPortraitOrientation:
+    rotation = portrait ? 180 : 270;
+    break;
+  default:
+    rotation = 0;
+    break;
+  }
+  if (rotation == m_buffer_rotation)
+    return false;
+  Emulator::LogFromAnyThread(QStringLiteral("game window: picture turned %1 -> %2 degrees (buffer transform)")
+                                 .arg(m_buffer_rotation)
+                                 .arg(rotation));
+  m_buffer_rotation = rotation;
+  return true;
+}
+
+QSize GameWindow::RenderSize() const
+{
+  const QSize size = PhysicalSize();
+  return m_buffer_rotation == 90 || m_buffer_rotation == 270 ? size.transposed() : size;
+}
+
+QTransform GameWindow::TouchTransform() const
+{
+  // Window device pixels (w x h) to the picture's. With transform 270 the picture's top edge is at
+  // the window's right (seen in stage 4's first report): picture (x, y) = (window y, w - window x).
+  const qreal ratio = devicePixelRatio();
+  const QSize window = PhysicalSize();
+  const qreal w = window.width();
+  const qreal h = window.height();
+  // QTransform(m11, m12, m21, m22, dx, dy): x' = m11 x + m21 y + dx, y' = m12 x + m22 y + dy.
+  switch (m_buffer_rotation)
+  {
+  case 270:
+    return QTransform(0, -ratio, ratio, 0, 0, w);
+  case 90:
+    return QTransform(0, ratio, -ratio, 0, h, 0);
+  case 180:
+    return QTransform(-ratio, 0, 0, -ratio, w, h);
+  default:
+    return QTransform::fromScale(ratio, ratio);
+  }
 }

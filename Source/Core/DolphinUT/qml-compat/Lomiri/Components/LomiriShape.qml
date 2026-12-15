@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import QtQuick
-import QtQuick.Effects
 
 // Lomiri's LomiriShape (stand-in): a rounded rectangle in backgroundColor, or "source" (an Image,
-// usually a hidden child) drawn rounded, cropped with sourceFillMode PreserveAspectCrop, with a drop
-// shadow for aspect DropShadow.
+// usually a hidden child) shown in its place, cropped for sourceFillMode PreserveAspectCrop, with a
+// plain offset shadow for aspect DropShadow. No shader effects: the first version drew every cover
+// through a MultiEffect (a rounded mask and a blurred shadow), whose buffers are made again at each
+// size, and covers were corrupted after the screen rotated and back (docs/linux-mobile/
+// stage4-game-window.md). A source is shown with square corners.
 Item {
     id: lomiriCompatShape
 
@@ -24,20 +26,34 @@ Item {
     function lomiriCompatSetUpSource() {
         if (!source)
             return
-        source.width = Qt.binding(() => lomiriCompatShape.width)
-        source.height = Qt.binding(() => lomiriCompatShape.height)
+        source.parent = lomiriCompatClip
+        source.x = 0
+        source.y = 0
+        source.width = Qt.binding(() => lomiriCompatClip.width)
+        source.height = Qt.binding(() => lomiriCompatClip.height)
         if ("fillMode" in source) {
             source.fillMode = sourceFillMode === LomiriShape.PreserveAspectCrop ? Image.PreserveAspectCrop
                             : sourceFillMode === LomiriShape.PreserveAspectFit ? Image.PreserveAspectFit
                             : sourceFillMode === LomiriShape.Pad ? Image.Pad : Image.Stretch
         }
+        source.visible = true
     }
     onSourceChanged: lomiriCompatSetUpSource()
     onSourceFillModeChanged: lomiriCompatSetUpSource()
     Component.onCompleted: lomiriCompatSetUpSource()
 
     Rectangle {
-        id: lomiriCompatBackground
+        x: units.dp(1)
+        y: units.dp(2)
+        width: parent.width
+        height: parent.height
+        z: -3
+        radius: lomiriCompatShape.source ? 0 : lomiriCompatShape.lomiriCompatRadius
+        color: "#40000000"
+        visible: lomiriCompatShape.aspect === LomiriShape.DropShadow
+    }
+
+    Rectangle {
         anchors.fill: parent
         z: -2
         radius: lomiriCompatShape.lomiriCompatRadius
@@ -45,25 +61,10 @@ Item {
         visible: !lomiriCompatShape.source
     }
 
-    Rectangle {
-        id: lomiriCompatMask
-        anchors.fill: parent
-        radius: lomiriCompatShape.lomiriCompatRadius
-        visible: false
-        layer.enabled: true
-    }
-
-    MultiEffect {
+    Item {
+        id: lomiriCompatClip
         anchors.fill: parent
         z: -1
-        visible: !!lomiriCompatShape.source
-        source: lomiriCompatShape.source
-        maskEnabled: true
-        maskSource: lomiriCompatMask
-        shadowEnabled: lomiriCompatShape.aspect === LomiriShape.DropShadow
-        shadowBlur: 0.4
-        shadowOpacity: 0.35
-        shadowVerticalOffset: units.dp(2)
-        autoPaddingEnabled: true
+        clip: true
     }
 }

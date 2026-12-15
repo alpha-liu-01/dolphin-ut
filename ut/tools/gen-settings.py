@@ -318,7 +318,7 @@ for tag, function in tags.items():
 # - the controller menus open the port's Controllers page (stage 3.5);
 # - items Android builds from converter objects become the port's virtual settings (SettingsModel);
 # - the port's own CPU boost goes after Dual Core.
-HIDDEN_SETTINGS = {"IntSetting.MAIN_EMULATION_ORIENTATION", "BooleanSetting.MAIN_EXPAND_TO_CUTOUT_AREA",
+HIDDEN_SETTINGS = {"BooleanSetting.MAIN_EXPAND_TO_CUTOUT_AREA",
                    # Analytics are not built into the port (ENABLE_ANALYTICS=OFF).
                    "BooleanSetting.MAIN_ANALYTICS_ENABLED"}
 HIDDEN_MENUS = set()
@@ -335,6 +335,13 @@ GLOBAL_MENUS = {"CONFIG_LOG", "CONFIG_ACHIEVEMENTS"}
 for item in menus.get("CONFIG_ACHIEVEMENTS", {}).get("items", []):
     if item.get("setting") != "BooleanSetting.ACHIEVEMENTS_ENABLED":
         item["visibleIf"] = "BooleanSetting.ACHIEVEMENTS_ENABLED"
+# The game's screen orientation: Lomiri turns the game window itself (Ubuntu Touch), so only other
+# Linux shells show it (docs/linux-mobile/stage4-game-window.md; Virtual.ORIENTATION_SHOWN).
+for item in menus.get("CONFIG_INTERFACE", {}).get("items", []):
+    if item.get("setting") == "IntSetting.MAIN_EMULATION_ORIENTATION":
+        item["visibleIf"] = "Virtual.ORIENTATION_SHOWN"
+        item["description"] = ("Auto follows the phone's rotation. The others turn the game that way "
+                               "even if the screen stays in another orientation.")
 # The top level's "Long press a setting to clear it." is shown with game settings only, as there.
 for item in menus["SETTINGS"]["items"]:
     if item["type"] == "header" and item["title"] == strings.get("setting_clear_info"):
@@ -373,7 +380,7 @@ def virtual(name, kind, default):
 virtual("Virtual.CPU_BOOST", "int", 1024)
 insert_after("CONFIG_GENERAL", lambda i: i.get("setting") == "BooleanSetting.MAIN_CPU_THREAD", {
     "type": "choice", "setting": "Virtual.CPU_BOOST", "title": "CPU Boost",
-    "description": "Keeps the CPU clocked up while a game runs (Ubuntu Touch has no game mode). "
+    "description": "Keeps the CPU clocked up while a game runs (the phone has no game mode). "
                    "Maximum doubled the speed of demanding games in testing.",
     "entries": ["Off", "Medium", "Maximum"], "values": [0, 512, 1024]})
 # Stage 7: clock ceilings while a game runs (CpuClocks.h), only on phones whose port offers them.

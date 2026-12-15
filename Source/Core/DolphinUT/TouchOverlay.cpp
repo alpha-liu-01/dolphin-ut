@@ -428,7 +428,7 @@ void TouchOverlay::SetWindowSize(QSizeF window_size)
 }
 
 void TouchOverlay::HandleTouch(const QList<QEventPoint>& points, QSizeF window_size,
-                               qreal device_pixel_ratio, bool cancel)
+                               const QTransform& to_layout, bool cancel)
 {
   std::vector<ImGuiInput> imgui_input;
   {
@@ -451,8 +451,9 @@ void TouchOverlay::HandleTouch(const QList<QEventPoint>& points, QSizeF window_s
 
     for (const QEventPoint& point : cancel ? QList<QEventPoint>() : points)
     {
-      // Touch positions are window-relative logical pixels; the layout is in physical ones.
-      const QPointF position = point.position() * device_pixel_ratio;
+      // Touch positions are window-relative logical pixels; the layout is in the rendered picture's
+      // physical ones (scaled, and turned when the picture is: GameWindow::TouchTransform).
+      const QPointF position = to_layout.map(point.position());
       const int id = point.id();
 
       if (m_menu == Menu::Editing)

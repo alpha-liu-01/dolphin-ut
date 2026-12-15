@@ -48,6 +48,17 @@ const Default DEFAULTS[] = {
     // Covers from GameTDB, as on Android (user, 3.1).
     {1, "General.UseGameCovers = True",
      [] { return SetIfUnset(Config::MAIN_USE_GAME_COVERS, true); }},
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+    // Linux phones (docs/linux-mobile/stage4-game-window.md): the game follows the phone's rotation,
+    // as the shell's other apps do, rather than the Android app's landscape. The setting turns it
+    // when the screen's rotation is locked.
+    {2, "Android.EmulationOrientation = -1 (auto)",
+     [] {
+       static const Config::Info<int> orientation{
+           {Config::System::Main, "Android", "EmulationOrientation"}, 0};
+       return SetIfUnset(orientation, -1);
+     }},
+#endif
 };
 }  // namespace
 

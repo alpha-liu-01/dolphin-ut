@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -41,7 +42,7 @@
 #include "DolphinUT/Achievements.h"
 #include "DolphinUT/Figures.h"
 #include "Core/AchievementManager.h"
-#include "DolphinUT/LomiriIntegration.h"
+#include "DolphinUT/PlatformIntegration.h"
 #ifdef DOLPHIN_UT_PLATFORM_LINUX
 #include "DolphinUT/LomiriCompat.h"
 #endif
@@ -151,6 +152,14 @@ int main(int argc, char** argv)
   // No QT_SCALE_FACTOR: Lomiri Components scale by GRID_UNIT_PX themselves (units.gu), and a Qt
   // scale factor on top of that scales everything twice (docs/ut-port/stage3.1-library.md).
   UseOpenGLES();
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  // Droidian's session sets QT_IM_MODULE=textinputv3, a Qt 5 plugin (qt5-text-input-v3). Qt 6 takes
+  // it as a request for a client-side input context plugin, finds none, and is left without any:
+  // squeekboard never opened for the library's search (docs/linux-mobile/stage4-game-window.md).
+  // Qt 6's Wayland plugin speaks text-input-v3 itself when asked for "wayland".
+  if (const QByteArray module = qgetenv("QT_IM_MODULE"); module == "textinputv3")
+    qputenv("QT_IM_MODULE", "wayland");
+#endif
 
   // Started by Lomiri (APP_ID set): Qt's settings and caches, and Dolphin's user folder, go to the
   // app's own folders, which a confined click may write (stage 3.7).
@@ -166,14 +175,18 @@ int main(int argc, char** argv)
   }
 
   QGuiApplication app(argc, argv);
+  // Stage 4: one Dolphin per default user folder (a second asks the first to the front, then ends).
+  if (ArgumentValue(argc, argv, "-u", "--user").empty() && !PlatformIntegration::ClaimInstance())
+    return 0;
 
   Common::RegisterMsgAlertHandler(OnMsgAlert);
   AddCommandLineConfigLayer(argc, argv);
   UICommon::CreateDirectories();
   UICommon::Init();
 
-  LomiriIntegration lomiri;
-  Emulator emulator(&lomiri);
+  // The phone's shell and session (Lomiri, or freedesktop interfaces elsewhere; stage 3).
+  const std::unique_ptr<PlatformIntegration> platform(PlatformIntegration::Create());
+  Emulator emulator(platform.get());
 
   // The port's defaults for this phone (stage 3.8): once per user folder, before anything reads them.
   for (const QString& line : PortDefaults::Apply())
@@ -207,7 +220,7 @@ int main(int argc, char** argv)
                        achievements.SetEnabled(value.toBool());
                    });
   QObject::connect(&controllers, &Controllers::message, &emulator, &Emulator::appendLog);
-  controllers.SetVibrator([&lomiri](int duration_ms) { lomiri.vibrate(duration_ms); });
+  controllers.SetVibrator([&platform](int duration_ms) { platform->vibrate(duration_ms); });
   qmlRegisterType<GameListFilter>("DolphinUT.Native", 1, 0, "GameListFilter");
 
   QQmlApplicationEngine engine;
@@ -220,7 +233,9 @@ int main(int argc, char** argv)
   engine.rootContext()->setContextProperty(QStringLiteral("emulator"), &emulator);
   engine.rootContext()->setContextProperty(QStringLiteral("controllers"), &controllers);
   engine.rootContext()->setContextProperty(QStringLiteral("settingsModel"), &settings_model);
-  engine.rootContext()->setContextProperty(QStringLiteral("lomiri"), &lomiri);
+  // "lomiri" is the pages' older name for it; "platform" also has its name for platform text.
+  engine.rootContext()->setContextProperty(QStringLiteral("lomiri"), platform.get());
+  engine.rootContext()->setContextProperty(QStringLiteral("platform"), platform.get());
   engine.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
   engine.rootContext()->setContextProperty(QStringLiteral("gpuDrivers"), &gpu_drivers);
   storage.SetDriverInstaller([&gpu_drivers](const QString& path) { return gpu_drivers.install(path); });
@@ -361,7 +376,7 @@ int main(int argc, char** argv)
   }
   // Stage 6.8 test aid: --test-restart-after MS restarts the app as the GPU Driver page's button.
   if (const std::string after = ArgumentValue(argc, argv, nullptr, "--test-restart-after"); !after.empty())
-    QTimer::singleShot(std::atoi(after.c_str()), &lomiri, [&lomiri] { lomiri.restart(true); });
+    QTimer::singleShot(std::atoi(after.c_str()), platform.get(), [&platform] { platform->restart(true); });
   // Stage 6.2 test aid: --test-action ACTION@MS runs a settings menu action (SettingsModel::
   // runAction, e.g. jit_write_block_log) during a game; the result goes to the log. Repeatable.
   for (int i = 1; i + 1 < argc; ++i)

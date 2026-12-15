@@ -137,6 +137,7 @@
     {"IntSetting.MAIN_AUDIO_BUFFER_SIZE", Bind(Config::MAIN_AUDIO_BUFFER_SIZE)},
     {"IntSetting.MAIN_AUDIO_VOLUME", Bind(Config::MAIN_AUDIO_VOLUME)},
     {"IntSetting.MAIN_CPU_CORE", Bind(Config::MAIN_CPU_CORE)},
+    {"IntSetting.MAIN_EMULATION_ORIENTATION", Bind(std::make_shared<Config::Info<int>>(Config::Location{Config::System::Main, "Android", "EmulationOrientation"}, 0))},
     {"IntSetting.MAIN_FALLBACK_REGION", Bind(Config::MAIN_FALLBACK_REGION)},
     {"IntSetting.MAIN_GC_LANGUAGE", Bind(Config::MAIN_GC_LANGUAGE)},
     {"IntSetting.MAIN_SERIAL_PORT_1", Bind(Config::MAIN_SERIAL_PORT_1)},

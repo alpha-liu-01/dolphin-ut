@@ -12,10 +12,9 @@
 #include <QCoreApplication>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QWindow>
 
 #include <cstdlib>
-#include <QScreen>
-#include <QWindow>
 
 namespace
 {
@@ -26,26 +25,9 @@ QDBusInterface ScreenInterface()
                         QStringLiteral("com.canonical.Unity.Screen"),
                         QDBusConnection::systemBus());
 }
-
-QString OrientationName(Qt::ScreenOrientation orientation)
-{
-  switch (orientation)
-  {
-  case Qt::PortraitOrientation:
-    return QStringLiteral("portrait");
-  case Qt::LandscapeOrientation:
-    return QStringLiteral("landscape");
-  case Qt::InvertedPortraitOrientation:
-    return QStringLiteral("inverted portrait");
-  case Qt::InvertedLandscapeOrientation:
-    return QStringLiteral("inverted landscape");
-  default:
-    return QStringLiteral("primary");
-  }
-}
 }  // namespace
 
-LomiriIntegration::LomiriIntegration(QObject* parent) : QObject(parent)
+LomiriIntegration::LomiriIntegration(QObject* parent) : PlatformIntegration(parent)
 {
 }
 
@@ -103,9 +85,32 @@ void LomiriIntegration::vibrate(int duration_ms)
           });
 }
 
-float LomiriIntegration::GridUnitScale()
+PlatformIntegration* PlatformIntegration::Create(QObject* parent)
 {
-  // Lomiri's scale: 1 grid unit is 8 px at scale 1 (GRID_UNIT_PX=21 on the Redmi Note 12 5G).
+  return new LomiriIntegration(parent);
+}
+
+QString PlatformIntegration::AppId()
+{
+  return qEnvironmentVariable("APP_ID");
+}
+
+QString PlatformIntegration::AppName()
+{
+  // The click's package: APP_ID is <package>_<app>_<version>.
+  return AppId().section(QLatin1Char('_'), 0, 0);
+}
+
+bool PlatformIntegration::ClaimInstance()
+{
+  // Lomiri starts an app only once.
+  return true;
+}
+
+float PlatformIntegration::UiScale()
+{
+  // Lomiri's scale: 1 grid unit is 8 px at scale 1 (GRID_UNIT_PX=21 on the Redmi Note 12 5G). Qt's
+  // device pixel ratio is 1 under Lomiri Components (3.1), so this is what native apps use.
   bool ok = false;
   const float grid_unit = qEnvironmentVariable("GRID_UNIT_PX").toFloat(&ok);
   return ok && grid_unit >= 4.0f ? grid_unit / 8.0f : 1.0f;
@@ -113,25 +118,14 @@ float LomiriIntegration::GridUnitScale()
 
 void LomiriIntegration::PreferLandscape(QWindow* window)
 {
-  if (!window)
-    return;
-  window->reportContentOrientationChange(Qt::LandscapeOrientation);
-  if (QScreen* screen = window->screen())
-  {
-    emit message(QStringLiteral("screen %1x%2, orientation %3, primary %4")
-                     .arg(screen->size().width())
-                     .arg(screen->size().height())
-                     .arg(OrientationName(screen->orientation()))
-                     .arg(OrientationName(screen->primaryOrientation())));
-    connect(screen, &QScreen::orientationChanged, this, [this](Qt::ScreenOrientation orientation) {
-      emit message(QStringLiteral("screen orientation: %1").arg(OrientationName(orientation)));
-    });
-  }
+  if (window)
+    window->reportContentOrientationChange(Qt::LandscapeOrientation);
+  LogScreen(window);
 }
 
 bool LomiriIntegration::CanRestart() const
 {
-  return !qEnvironmentVariable("APP_ID").isEmpty() &&
+  return !AppId().isEmpty() &&
          !QStandardPaths::findExecutable(QStringLiteral("systemd-run")).isEmpty() &&
          !QStandardPaths::findExecutable(QStringLiteral("lomiri-app-launch")).isEmpty();
 }
@@ -140,7 +134,7 @@ bool LomiriIntegration::restart(bool save)
 {
   if (!CanRestart())
     return false;
-  const QString app_id = qEnvironmentVariable("APP_ID");
+  const QString app_id = AppId();
   const QString pid = QString::number(QCoreApplication::applicationPid());
   // The app's own unit is stopped with the app (its processes killed), so the helper runs as a
   // unit of its own. It waits up to 30 s for this process to end.

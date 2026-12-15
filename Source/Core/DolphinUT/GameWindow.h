@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QTransform>
 #include <QTimer>
 #include <QWindow>
 
@@ -21,9 +22,25 @@ public:
 
   void SetOverlay(TouchOverlay* overlay);
 
+
   // The window's size in device pixels, from the platform window. Computing it as logical size
   // times the device pixel ratio is off by a pixel or two with a fractional QT_SCALE_FACTOR.
   QSize PhysicalSize() const;
+  // The size in device pixels of any window (the game window's or the library's).
+  static QSize PhysicalSizeOf(const QWindow* window);
+
+  // The game's orientation where the shell does not turn the window itself (Linux phones; stage 4,
+  // decision 2 of docs/linux-mobile/roadmap.md): Landscape, InvertedLandscape, Portrait, or
+  // PrimaryOrientation to follow the screen. Against the screen's current orientation it becomes
+  // wl_surface's buffer transform (set directly, ApplyBufferTransform); the game is then rendered at
+  // the turned size (RenderSize) and touches are turned to match (TouchTransform). Not used under
+  // Lomiri, which turns the window (PlatformIntegration::OrientsGameWindow).
+  void SetContentOrientation(Qt::ScreenOrientation orientation);
+  // The size the game is rendered at, in device pixels: the window's, turned by 90 or 270 degrees
+  // when its buffer is.
+  QSize RenderSize() const;
+  // From a touch point (window-relative, logical pixels) to the rendered picture's device pixels.
+  QTransform TouchTransform() const;
 
 signals:
   // In physical pixels.
@@ -45,10 +62,20 @@ private:
   // Lomiri sometimes leaves the fullscreen window at the size without its top panel (stage 5):
   // after an app switch, and at the first start of an app it manages. Ask again if so.
   void CheckFullscreen();
+  // Works out m_buffer_rotation again (the screen turned, or the window resized); true if it changed.
+  bool UpdateBufferRotation();
+  // Sets m_buffer_rotation as the surface's buffer transform (SetContentOrientation only).
+  void ApplyBufferTransform();
+  // The window's size changed, or how it is rendered: tell the overlay and the emulator.
+  void ReportRenderSize();
 
   TouchOverlay* m_overlay = nullptr;
   QElapsedTimer m_back_pressed;
   bool m_fullscreen_requested = false;
+  // SetContentOrientation: what was asked, and the buffer transform Qt sets for it (0, 90, 180, 270).
+  Qt::ScreenOrientation m_content_orientation = Qt::PrimaryOrientation;
+  int m_buffer_rotation = 0;
+  bool m_orientation_hooked = false;
   QTimer m_fullscreen_check;
   int m_fullscreen_retries = 0;
 };

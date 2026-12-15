@@ -7,6 +7,7 @@
 
 #include <QColor>
 #include <QDirIterator>
+#include <QFont>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
@@ -226,6 +227,9 @@ void Install(QQmlApplicationEngine& engine)
   }
 
   engine.addImageProvider(QStringLiteral("lomiri-icon"), new IconProvider);
+  // The pages ask for Ubuntu's fonts by name (the App Log and cheat codes for "Ubuntu Mono"); here
+  // they are the system's monospace font.
+  QFont::insertSubstitution(QStringLiteral("Ubuntu Mono"), QStringLiteral("monospace"));
   Emulator::LogFromAnyThread(QStringLiteral("lomiri-compat: %1, grid unit %2 px, scale %3")
                                  .arg(root)
                                  .arg(units->GridUnit())

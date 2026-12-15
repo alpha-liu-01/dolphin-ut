@@ -59,7 +59,8 @@ Page {
             title: "Games",
             path: storage.gamesFolder,
             text: "Shown in the library. Over USB, a computer sees it as Documents/Dolphin/Games. " +
-                  "Import Games in the library moves games here from other apps."
+                  (platform.name === "linux" ? "Import Games in the library copies games here from other folders." :
+                                                 "Import Games in the library moves games here from other apps.")
         },
         {
             title: "Screenshots",
@@ -155,7 +156,9 @@ Page {
             Header { text: "Single files" }
             ActionItem {
                 titleText: "Send a File to Another App"
-                subtitleText: "A save state, memory card or other file from the user data, to the File Manager (to save it where you like) or another app."
+                subtitleText: platform.name === "linux" ?
+                              "A save state, memory card or other file from the user data, saved as a copy in a folder you choose." :
+                              "A save state, memory card or other file from the user data, to the File Manager (to save it where you like) or another app."
                 onClicked: {
                     const picker = pageStack.push(Qt.resolvedUrl("FolderPickerPage.qml"), {
                         title: "Send a File",

@@ -187,6 +187,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 3: the platform layer
 
+**Built 2026-12-15:** `stage3-platform.md`. Checked over ssh; the lock, rumble and launcher checks are the user's. The app id is `io.github.alphaliu01.dolphin-mobile` (see there).
+
 **Goal:** `LomiriIntegration` becomes an interface with two implementations, Lomiri and freedesktop. The rest of the frontend no longer reads `APP_ID` or calls Lomiri's D-Bus services.
 
 **Steps:**
@@ -213,6 +215,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 **Exit check:** on Phosh the display stays on during a game, rumble is felt, restart works, the app has its icon in the switcher, and locking the phone pauses the game. The UT build still behaves as before (UT keeps its own implementation).
 
 ### Stage 4: the game window on Phosh
+
+**Started 2026-12-15:** `stage4-game-window.md` (a turned buffer, logical sizes taken for device pixels, covers after a rotation).
 
 **Goal:** a game fullscreen, at the panel's native resolution, in landscape, with the touch overlay where it is drawn.
 

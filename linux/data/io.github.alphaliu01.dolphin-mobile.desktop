@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Dolphin
+GenericName=GameCube and Wii Emulator
+Comment=Play GameCube and Wii games, with touch controls
+Exec=dolphin-mobile
+Icon=io.github.alphaliu01.dolphin-mobile
+Terminal=false
+StartupNotify=true
+Categories=Game;Emulator;
+Keywords=Nintendo;GameCube;Wii;emulator;
+X-Purism-FormFactor=Workstation;Mobile;
+X-KDE-FormFactor=desktop;tablet;handset;

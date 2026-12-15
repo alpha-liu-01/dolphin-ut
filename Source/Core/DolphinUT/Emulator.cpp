@@ -42,7 +42,7 @@
 #include "DolphinUT/GameWindow.h"
 #include "DolphinUT/HotkeyScheduler.h"
 #include "DolphinUT/PhoneSensors.h"
-#include "DolphinUT/LomiriIntegration.h"
+#include "DolphinUT/PlatformIntegration.h"
 #include "DolphinUT/TouchOverlay.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "UICommon/GameFile.h"
@@ -111,10 +111,24 @@ QString WindowStateName(Qt::WindowStates state)
 }
 }  // namespace
 
-Emulator::Emulator(LomiriIntegration* lomiri, QObject* parent) : QObject(parent), m_lomiri(lomiri)
+Emulator::Emulator(PlatformIntegration* platform, QObject* parent)
+    : QObject(parent), m_platform(platform)
 {
   s_instance = this;
-  connect(m_lomiri, &LomiriIntegration::message, this, &Emulator::appendLog);
+  connect(m_platform, &PlatformIntegration::message, this, &Emulator::appendLog);
+  connect(m_platform, &PlatformIntegration::sessionLockedChanged, this,
+          &Emulator::OnSessionLockedChanged);
+  connect(m_platform, &PlatformIntegration::raiseRequested, this, [this](const QString& token) {
+    // The window the user sees: the library over a game or without one, else the game.
+    QWindow* const window = (m_game_window && m_over_game == 0) ? static_cast<QWindow*>(m_game_window) :
+                                                                  m_launcher.data();
+    if (!window)
+      return;
+    // Qt's Wayland plugin activates with XDG_ACTIVATION_TOKEN when it is set (and then unsets it).
+    if (!token.isEmpty())
+      qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+    window->requestActivate();
+  });
 
   // Jobs the core queues for the host thread (stop completion and others).
   m_host_jobs.setInterval(10);
@@ -258,11 +272,12 @@ WindowSystemInfo Emulator::MakeWindowSystemInfo(QWindow* window) const
   }
   wsi.render_surface = wsi.render_window;
   // Dolphin sizes its on-screen UI by this. Qt's device pixel ratio is 1 under Lomiri Components
-  // (3.1), so use Lomiri's grid-unit scale, as native apps do.
+  // (3.1), so there it is Lomiri's grid-unit scale, as native apps use; elsewhere Qt's ratio.
   wsi.render_surface_scale = std::max(static_cast<float>(window->devicePixelRatio()),
-                                      LomiriIntegration::GridUnitScale());
-  const QSize physical = window->handle() ? window->handle()->geometry().size() :
-                                            window->size() * window->devicePixelRatio();
+                                      PlatformIntegration::UiScale());
+  // The game window's picture may be turned (GameWindow::RenderSize); any other window is as it is.
+  const auto* game_window = qobject_cast<const GameWindow*>(window);
+  const QSize physical = game_window ? game_window->RenderSize() : GameWindow::PhysicalSizeOf(window);
   wsi.render_surface_width = physical.width();
   wsi.render_surface_height = physical.height();
   return wsi;
@@ -319,7 +334,8 @@ void Emulator::Boot(const QString& path, const QString& backend, bool riivolutio
   });
   connect(m_game_window, &QWindow::activeChanged, this,
           [this] { s_game_window_active = m_game_window && m_game_window->isActive(); });
-  m_lomiri->PreferLandscape(m_game_window);
+  m_platform->PreferLandscape(m_game_window);
+  ApplyGameOrientation();
   // Lomiri makes the game window fullscreen (top panel hidden) only if it asks once mapped (see
   // GameWindow::exposeEvent) and no other window of the app is showing: hide the library first.
   if (m_hide_launcher && m_launcher)
@@ -374,7 +390,7 @@ void Emulator::Boot(const QString& path, const QString& backend, bool riivolutio
                 .arg(wsi.render_surface_height)
                 .arg(reinterpret_cast<quintptr>(wsi.render_surface), 0, 16));
   g_controller_interface.ChangeWindow(wsi.render_window);
-  m_lomiri->SetKeepDisplayOn(true);
+  m_platform->SetKeepDisplayOn(true);
 
   auto boot = system_menu ?
                   std::make_unique<BootParameters>(BootParameters::NANDTitle{Titles::SYSTEM_MENU}) :
@@ -411,7 +427,7 @@ void Emulator::stop()
 
 void Emulator::FinishStop()
 {
-  m_lomiri->SetKeepDisplayOn(false);
+  m_platform->SetKeepDisplayOn(false);
   if (m_game_window)
     m_game_window->SetOverlay(nullptr);
   m_overlay.reset();
@@ -423,6 +439,7 @@ void Emulator::FinishStop()
   }
   s_game_window_active = false;
   m_paused_by_app_state = false;
+  m_paused_by_lock = false;
   if (m_over_game > 0 || m_settings_over_game)
   {
     m_over_game = 0;
@@ -464,7 +481,7 @@ void Emulator::OnCoreStateChanged(Core::State state)
   if (previous == Core::State::Starting &&
       (state == Core::State::Running || state == Core::State::Paused) && m_game_window)
   {
-    const QSize physical = m_game_window->PhysicalSize();
+    const QSize physical = m_game_window->RenderSize();
     OnGameWindowSizeChanged(physical.width(), physical.height(),
                             static_cast<float>(m_game_window->devicePixelRatio()));
 
@@ -561,9 +578,77 @@ void Emulator::OnApplicationStateChanged(Qt::ApplicationState state)
   else if (state == Qt::ApplicationActive && m_paused_by_app_state &&
            Core::GetState(system) == Core::State::Paused)
   {
+    // Active again while the session is still locked: the pause becomes the lock's, which resumes
+    // it on unlocking (OnSessionLockedChanged).
+    if (m_session_locked)
+    {
+      m_paused_by_app_state = false;
+      m_paused_by_lock = true;
+      appendLog(QStringLiteral("active: resumes when the session is unlocked"));
+      return;
+    }
     Core::SetState(system, Core::State::Running);
     m_paused_by_app_state = false;
     appendLog(QStringLiteral("resumed (app active)"));
+  }
+}
+
+void Emulator::ApplyGameOrientation()
+{
+  if (!m_game_window || m_platform->OrientsGameWindow())
+    return;
+  // The Android app's setting and values (ActivityInfo.SCREEN_ORIENTATION_*): 0 landscape (its
+  // default), 8 reverse landscape, 1 portrait, -1 auto (follow the screen).
+  static const Config::Info<int> EMULATION_ORIENTATION{
+      {Config::System::Main, "Android", "EmulationOrientation"}, 0};
+  Qt::ScreenOrientation orientation;
+  switch (Config::Get(EMULATION_ORIENTATION))
+  {
+  case 0:
+    orientation = Qt::LandscapeOrientation;
+    break;
+  case 8:
+    orientation = Qt::InvertedLandscapeOrientation;
+    break;
+  case 1:
+    orientation = Qt::PortraitOrientation;
+    break;
+  default:
+    orientation = Qt::PrimaryOrientation;
+    break;
+  }
+  m_game_window->SetContentOrientation(orientation);
+}
+
+void Emulator::OnSessionLockedChanged(bool locked)
+{
+  // Stage 3 (Linux phones): a locked phone pauses its game whatever "pause when not active" says.
+  // With the screen off, mobile-power-saver freezes the app and thaws it for 30 s every 5.5 min,
+  // which would run the game in bursts.
+  m_session_locked = locked;
+  auto& system = Core::System::GetInstance();
+  if (locked && Core::GetState(system) == Core::State::Running)
+  {
+    Core::SetState(system, Core::State::Paused);
+    m_paused_by_lock = true;
+    appendLog(QStringLiteral("paused (session locked)"));
+  }
+  else if (!locked && m_paused_by_lock)
+  {
+    m_paused_by_lock = false;
+    if (Core::GetState(system) != Core::State::Paused)
+      return;
+    // Unlocking and the app becoming active arrive together, in either order. Still inactive (with
+    // "pause when not active" on): the pause becomes the app state's, which resumes it once active.
+    // Before, neither handler resumed it and the game stayed paused, looking frozen.
+    if (m_pause_when_inactive && qGuiApp->applicationState() != Qt::ApplicationActive)
+    {
+      m_paused_by_app_state = true;
+      appendLog(QStringLiteral("unlocked: resumes when the app is active"));
+      return;
+    }
+    Core::SetState(system, Core::State::Running);
+    appendLog(QStringLiteral("resumed (session unlocked)"));
   }
 }
 
@@ -605,8 +690,13 @@ void Emulator::BeginOverGame(const QString& reason, bool pause)
     if (m_resume_after_over_game)
       Core::SetState(system, Core::State::Paused);
     // The game window stays mapped (its surface is the video backend's); the library window is
-    // shown on top of it, as Lomiri stacks an app's windows.
-    m_launcher->show();
+    // shown on top of it, as Lomiri stacks an app's windows. Shells that show only an output's
+    // fullscreen window (phoc) show the library only if it is fullscreen too: the game window
+    // itself is left alone (no resize of the video backend's surface).
+    if (m_platform->StacksOverFullscreen())
+      m_launcher->show();
+    else
+      m_launcher->showFullScreen();
     m_launcher->raise();
     m_launcher->requestActivate();
     emit overGameChanged();
@@ -634,7 +724,11 @@ void Emulator::EndOverGame(const QString& reason)
     return;
   if (m_launcher && m_hide_launcher)
     m_launcher->hide();
+  // Out of fullscreen again (once hidden, for the next time it is shown), see BeginOverGame.
+  if (m_launcher && !m_platform->StacksOverFullscreen())
+    m_launcher->setWindowStates(Qt::WindowNoState);
   m_game_window->requestActivate();
+  ApplyGameOrientation();
   auto& system = Core::System::GetInstance();
   if (m_resume_after_over_game && Core::GetState(system) == Core::State::Paused)
     Core::SetState(system, Core::State::Running);
@@ -810,6 +904,7 @@ void Emulator::togglePause()
     Core::SetState(system, Core::State::Running);
   // A manual pause or resume overrides the automatic one for app switches.
   m_paused_by_app_state = false;
+  m_paused_by_lock = false;
 }
 
 void Emulator::OnGameWindowSizeChanged(int width, int height, float scale)

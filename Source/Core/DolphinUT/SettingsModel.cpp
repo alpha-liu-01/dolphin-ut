@@ -126,6 +126,13 @@ void AddVirtualSettings(std::map<std::string, Binding>& bindings)
                    [] { return false; }, [](bool) {}};
   };
   bindings["Virtual.CPU_CLOCKS_AVAILABLE"] = read_only([] { return CpuClocks::Available(); });
+  // The game's screen orientation (stage 4 of docs/linux-mobile/roadmap.md): Lomiri turns the game
+  // window itself, so the setting is shown on other Linux shells only.
+#ifdef DOLPHIN_UT_PLATFORM_LINUX
+  bindings["Virtual.ORIENTATION_SHOWN"] = read_only([] { return true; });
+#else
+  bindings["Virtual.ORIENTATION_SHOWN"] = read_only([] { return false; });
+#endif
   bindings["Virtual.CPU_CLOCKS_CUSTOM_SHOWN"] = read_only(
       [] { return CpuClocks::Available() && Config::Get(CpuClocks::UT_CPU_CLOCKS) == 1; });
 

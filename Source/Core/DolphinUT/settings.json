@@ -115,7 +115,7 @@
      "type": "choice",
      "setting": "Virtual.CPU_BOOST",
      "title": "CPU Boost",
-     "description": "Keeps the CPU clocked up while a game runs (Ubuntu Touch has no game mode). Maximum doubled the speed of demanding games in testing.",
+     "description": "Keeps the CPU clocked up while a game runs (the phone has no game mode). Maximum doubled the speed of demanding games in testing.",
      "entries": [
       "Off",
       "Medium",
@@ -222,6 +222,25 @@
   },
   "CONFIG_INTERFACE": {
    "items": [
+    {
+     "type": "choice",
+     "setting": "IntSetting.MAIN_EMULATION_ORIENTATION",
+     "title": "Screen Orientation During Emulation",
+     "description": "Auto follows the phone's rotation. The others turn the game that way even if the screen stays in another orientation.",
+     "entries": [
+      "Landscape",
+      "Landscape (reverse)",
+      "Portrait",
+      "Auto"
+     ],
+     "values": [
+      0,
+      8,
+      1,
+      -1
+     ],
+     "visibleIf": "Virtual.ORIENTATION_SHOWN"
+    },
     {
      "type": "switch",
      "setting": "BooleanSetting.MAIN_USE_PANIC_HANDLERS",
@@ -3366,6 +3385,16 @@
    "expression": "NativeLibrary.DefaultCPUCore()",
    "lockedWhileRunning": true,
    "core": true
+  },
+  "IntSetting.MAIN_EMULATION_ORIENTATION": {
+   "type": "int",
+   "file": "Dolphin",
+   "section": "Android",
+   "key": "EmulationOrientation",
+   "default": null,
+   "dynamic": true,
+   "expression": "ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE",
+   "core": false
   },
   "IntSetting.MAIN_FALLBACK_REGION": {
    "type": "int",

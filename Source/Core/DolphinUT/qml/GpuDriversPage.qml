@@ -216,7 +216,7 @@ Page {
                 color: theme.palette.normal.backgroundSecondaryText
                 text: (gpuDrivers.drivers.length > 0 && gpuDrivers.drivers[0].builtin ?
                            "Mesa Turnip (built in) comes with Dolphin: Mesa's open-source driver for " +
-                           "Adreno GPUs, built for Ubuntu Touch. " : "") +
+                           "Adreno GPUs, built for " + (platform.name === "linux" ? "Linux phones" : "Ubuntu Touch") + ". " : "") +
                       "Driver packages are zip files with a meta.json, the format of the Android app " +
                       "(for example Mesa Turnip builds for Adreno). Other drivers are not tested by " +
                       "Dolphin: if games fail with one, choose the system driver. Swipe an installed " +

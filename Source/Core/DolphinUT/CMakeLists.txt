@@ -22,8 +22,8 @@ add_executable(dolphin-ut
   GameWindow.h
   HotkeyScheduler.cpp
   HotkeyScheduler.h
-  LomiriIntegration.cpp
-  LomiriIntegration.h
+  PlatformIntegration.cpp
+  PlatformIntegration.h
   OverlayLayout.cpp
   SettingsModel.cpp
   SettingsModel.h
@@ -80,10 +80,13 @@ endif()
 # shared.
 set(DOLPHIN_UT_PLATFORM "ubuntu-touch" CACHE STRING "Platform of the dolphin-ut frontend: ubuntu-touch or linux")
 set_property(CACHE DOLPHIN_UT_PLATFORM PROPERTY STRINGS ubuntu-touch linux)
+# The platform's PlatformIntegration (stage 3).
 if(DOLPHIN_UT_PLATFORM STREQUAL "ubuntu-touch")
   target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_PLATFORM_UBUNTU_TOUCH)
+  target_sources(dolphin-ut PRIVATE LomiriIntegration.cpp LomiriIntegration.h)
 elseif(DOLPHIN_UT_PLATFORM STREQUAL "linux")
   target_compile_definitions(dolphin-ut PRIVATE DOLPHIN_UT_PLATFORM_LINUX)
+  target_sources(dolphin-ut PRIVATE FreedesktopIntegration.cpp FreedesktopIntegration.h)
 else()
   message(FATAL_ERROR "DOLPHIN_UT_PLATFORM must be ubuntu-touch or linux, not '${DOLPHIN_UT_PLATFORM}'")
 endif()
