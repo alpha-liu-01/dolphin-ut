@@ -265,6 +265,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 ### Stage 6: input
 
+**Done 2026-12-15:** `stage6-input.md`. A connecting gamepad is mapped again, motion reaches a Wii game, and the on-screen keyboard and the fullscreen game work with Phosh. IIO motion for mainline phones moves to stage 9.
+
 **Goal:** gamepads and Wii Remote motion as on UT.
 
 **Steps:**

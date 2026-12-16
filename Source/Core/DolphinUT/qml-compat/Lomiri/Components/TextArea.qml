@@ -44,6 +44,8 @@ B.ScrollView {
         id: lomiriCompatArea
 
         wrapMode: TextEdit.Wrap
+        // As TextField.qml: hidden, it gives up the keyboard focus (and with it the on-screen keyboard).
+        onVisibleChanged: if (!visible && activeFocus) focus = false
         color: theme.palette.normal.fieldText
         placeholderTextColor: theme.palette.normal.backgroundSecondaryText
         selectionColor: theme.palette.normal.selection

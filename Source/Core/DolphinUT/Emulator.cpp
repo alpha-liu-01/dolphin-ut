@@ -724,9 +724,13 @@ void Emulator::EndOverGame(const QString& reason)
     return;
   if (m_launcher && m_hide_launcher)
     m_launcher->hide();
-  // Out of fullscreen again (once hidden, for the next time it is shown), see BeginOverGame.
+  // Out of fullscreen again (once hidden, for the next time it is shown), see BeginOverGame; and the
+  // game window registered as the output's fullscreen window again.
   if (m_launcher && !m_platform->StacksOverFullscreen())
+  {
     m_launcher->setWindowStates(Qt::WindowNoState);
+    m_game_window->RefreshFullscreen();
+  }
   m_game_window->requestActivate();
   ApplyGameOrientation();
   auto& system = Core::System::GetInstance();

@@ -146,6 +146,8 @@ Built and installed; the user's lock test is pending.
 
 **The user:** the keyboard comes up, and typing filters the library.
 
+**Superseded under Phosh** (`stage6-input.md`, "The on-screen keyboard came up by itself"): QtWayland 6.8's text-input-v3 enabled every focused window, so the keyboard came up over the game too. Under Phosh, Qt's text input is now off and the app shows squeekboard itself.
+
 ### A second Dolphin
 
 Earlier today a test instance started beside a running one hung on the shared user folder. Now, without `-u`:

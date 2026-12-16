@@ -4,6 +4,7 @@
 #include "DolphinUT/Controllers.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <map>
 
@@ -337,8 +338,12 @@ void Controllers::AutoMap()
     if (device.isEmpty() || !m_devices.contains(device))
       return false;
     const QString name = DeviceName(device).toLower();
+    // XInput2 and Wayland are the window system's aggregate keyboard and pointer, which a phone
+    // always has (Phosh's seat, stage 6 of docs/linux-mobile/roadmap.md), keyboard or not; Dolphin's
+    // first device, so the default of every new port.
     return !name.contains(QLatin1String("touch")) && !name.endsWith(QLatin1String("_ts")) &&
-           !device.startsWith(QLatin1String("XInput2/"));
+           !device.startsWith(QLatin1String("XInput2/")) &&
+           !device.startsWith(QLatin1String("Wayland/"));
   };
 
   const std::string device = gamepad->toStdString();
@@ -838,6 +843,45 @@ bool MappingController::deleteProfile(const QString& name)
   return deleted;
 }
 
+namespace
+{
+// SDL's raw joystick inputs ("Button 6", "Axis 2+", "Hat 0 N"): the ones its gamepad mapping does
+// not use, numbered as the driver reports them (SDLGamepad.h, GetLegacy*Name).
+bool IsRawSdlInput(const ciface::Core::InputDetector::Detection& detection)
+{
+  if (!detection.device || detection.device->GetSource() != "SDL" || !detection.input)
+    return false;
+  const std::string name = detection.input->GetName();
+  const auto numbered = [&name](std::string_view prefix) {
+    return name.starts_with(prefix) && name.size() > prefix.size() &&
+           std::isdigit(static_cast<unsigned char>(name[prefix.size()]));
+  };
+  return numbered("Button ") || numbered("Axis ") || numbered("Hat ");
+}
+
+// Stage 6 (docs/linux-mobile/stage6-input.md): a DualShock 4 over evdev reports L2 as an axis (SDL's
+// "Trigger L") and as a digital button its mapping leaves out ("Button 6"). Detection caught both and
+// mapped `Button 6`&`Trigger L`; after the controller reconnected, SDL no longer offered "Button 6"
+// and the trigger was dead. A raw input caught together with a named one of the same device is the
+// same press: keep the name, which stays the same across reconnects. A raw input alone is kept.
+void RemoveRawSdlInputsBesideNamed(ciface::Core::InputDetector::Results* results)
+{
+  // Decided before anything is removed: the check reads the other detections.
+  std::vector<bool> drop(results->size(), false);
+  for (size_t i = 0; i < results->size(); ++i)
+  {
+    const auto& raw = (*results)[i];
+    if (!IsRawSdlInput(raw))
+      continue;
+    drop[i] = std::ranges::any_of(*results, [&raw](const auto& other) {
+      return &other != &raw && other.device == raw.device && !IsRawSdlInput(other);
+    });
+  }
+  size_t index = 0;
+  std::erase_if(*results, [&](const auto&) { return drop[index++]; });
+}
+}  // namespace
+
 void MappingController::detect(int group, int control, bool all_devices)
 {
   cancelDetect();
@@ -880,6 +924,7 @@ void MappingController::UpdateDetection()
 
   auto results = m_detector->TakeResults();
   ciface::MappingCommon::RemoveSpuriousTriggerCombinations(&results);
+  RemoveRawSdlInputsBesideNamed(&results);
   const std::string expression = ciface::MappingCommon::BuildExpression(
       results, m_controller->GetDefaultDevice(), ciface::MappingCommon::Quote::On);
   m_detect_timer.stop();

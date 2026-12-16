@@ -40,6 +40,33 @@ GameWindow::GameWindow()
   });
 }
 
+void GameWindow::RefreshFullscreen()
+{
+  // Once the library window's unmapping has reached phoc (the request goes after it in any case).
+  QTimer::singleShot(100, this, &GameWindow::RefreshFullscreenNow);
+}
+
+void GameWindow::RefreshFullscreenNow()
+{
+  // phoc (view.c, phoc_view_set_fullscreen) registers a window that is already fullscreen as the
+  // output's fullscreen window again, without the focus check it makes for a window becoming
+  // fullscreen. Qt sends nothing for a state it already has, and leaving fullscreen first made phoc
+  // answer with the maximized size; so xdg_toplevel.set_fullscreen goes out directly, on the
+  // window's own xdg_toplevel (Qt's "xdg_toplevel" native resource), with no output (its own).
+#if __has_include(<wayland-client-protocol.h>)
+  QPlatformNativeInterface* const native = QGuiApplication::platformNativeInterface();
+  auto* const toplevel = static_cast<wl_proxy*>(native->nativeResourceForWindow("xdg_toplevel", this));
+  auto* const display = static_cast<wl_display*>(native->nativeResourceForWindow("display", this));
+  if (!toplevel || !display)
+    return;
+  constexpr uint32_t XDG_TOPLEVEL_SET_FULLSCREEN = 11;  // xdg-shell's request opcode
+  wl_proxy_marshal_flags(toplevel, XDG_TOPLEVEL_SET_FULLSCREEN, nullptr,
+                         wl_proxy_get_version(toplevel), 0, nullptr);
+  wl_display_flush(display);
+  Emulator::LogFromAnyThread(QStringLiteral("game window: fullscreen asked again (xdg_toplevel)"));
+#endif
+}
+
 bool GameWindow::event(QEvent* event)
 {
   switch (event->type())

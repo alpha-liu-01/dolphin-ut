@@ -370,7 +370,7 @@ void GLContextEGL::DestroyContext()
     eglMakeCurrent(m_egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   if (!eglDestroyContext(m_egl_display, m_egl_context))
     NOTICE_LOG_FMT(VIDEO, "Could not destroy drawing context.");
-  if (!m_is_shared && !eglTerminate(m_egl_display))
+  if (!m_is_shared && m_owns_display && !eglTerminate(m_egl_display))
     NOTICE_LOG_FMT(VIDEO, "Could not destroy display connection.");
   m_egl_context = EGL_NO_CONTEXT;
   m_egl_display = EGL_NO_DISPLAY;

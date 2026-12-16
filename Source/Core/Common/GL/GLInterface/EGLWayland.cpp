@@ -33,6 +33,11 @@ void GLContextEGLWayland::Update()
 
 EGLDisplay GLContextEGLWayland::OpenEGLDisplay()
 {
+  // The wl_display is the toolkit's (Qt's), and so is the EGLDisplay eglGetDisplay returns for it:
+  // terminating it at the end of a context (InitBackendInfo's temporary one, at every start with the
+  // OpenGL backend) left Qt without EGL. Under libhybris (Droidian), Qt's next window surface then
+  // found no EGLConfig and crashed in libhybris' Wayland platform (docs/linux-mobile/stage6-input.md).
+  m_owns_display = false;
   return eglGetDisplay(static_cast<EGLNativeDisplayType>(m_wsi.display_connection));
 }
 

@@ -15,10 +15,14 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusReply>
+#include <QGuiApplication>
+#include <QInputMethodQueryEvent>
+#include <QTimer>
 #include <QList>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QVariant>
+#include <QWindow>
 
 namespace
 {
@@ -82,6 +86,12 @@ QString PlatformIntegration::AppName()
   return QString::fromLatin1(APP_NAME);
 }
 
+bool FreedesktopIntegration::ShowsKeyboardItself()
+{
+  return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("Phosh"),
+                                                              Qt::CaseInsensitive);
+}
+
 bool PlatformIntegration::ClaimInstance()
 {
   QDBusConnection bus = QDBusConnection::sessionBus();
@@ -111,6 +121,12 @@ FreedesktopIntegration::FreedesktopIntegration(QObject* parent) : PlatformIntegr
   qDBusRegisterMetaType<QList<VibraStep>>();
 
   QDBusConnection session = QDBusConnection::sessionBus();
+  // The on-screen keyboard follows the focus (ShowsKeyboardItself). Queued: the focus settles first.
+  if (ShowsKeyboardItself())
+  {
+    connect(qGuiApp, &QGuiApplication::focusObjectChanged, this,
+            [this] { QTimer::singleShot(0, this, &FreedesktopIntegration::UpdateKeyboard); });
+  }
   // For a second start (ClaimInstance): Raise.
   session.registerObject(QStringLiteral("/"), this, QDBusConnection::ExportScriptableSlots);
   // Both: Phosh serves the GNOME one (and gnome-settings-daemon the freedesktop one); KDE the
@@ -243,6 +259,36 @@ void FreedesktopIntegration::Raise(const QString& activation_token)
   emit message(QStringLiteral("started again: coming to the front%1")
                    .arg(activation_token.isEmpty() ? QStringLiteral(" (no activation token)") : QString()));
   emit raiseRequested(activation_token);
+}
+
+void FreedesktopIntegration::UpdateKeyboard()
+{
+  // Whether the focused item takes text, as Qt's input methods ask it (a Qt Quick text field that is
+  // not read-only answers yes).
+  bool wanted = false;
+  if (QObject* const focus = QGuiApplication::focusObject())
+  {
+    QInputMethodQueryEvent query(Qt::ImEnabled);
+    QCoreApplication::sendEvent(focus, &query);
+    wanted = query.value(Qt::ImEnabled).toBool();
+  }
+  // A window that gets the focus back (the library shown over the game) restores the focus to the
+  // text field it had: that is no reason for a keyboard. Shown only when the focus moves to a text
+  // field within the same window; hidden whenever it leaves one.
+  QObject* const window = QGuiApplication::focusWindow();
+  const bool same_window = window == m_keyboard_window;
+  m_keyboard_window = window;
+  if (wanted && !same_window)
+    return;
+  // Only a keyboard this shows is hidden again: one the user opened from Phosh stays.
+  if (wanted == m_keyboard_shown)
+    return;
+  m_keyboard_shown = wanted;
+  QDBusMessage call = QDBusMessage::createMethodCall(
+      QStringLiteral("sm.puri.OSK0"), QStringLiteral("/sm/puri/OSK0"), QStringLiteral("sm.puri.OSK0"),
+      QStringLiteral("SetVisible"));
+  call << wanted;
+  QDBusConnection::sessionBus().asyncCall(call, 2000);
 }
 
 void FreedesktopIntegration::OnScreenSaverActive(bool active)

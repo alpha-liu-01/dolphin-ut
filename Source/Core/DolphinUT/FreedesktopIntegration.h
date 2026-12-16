@@ -27,6 +27,9 @@ public:
   ~FreedesktopIntegration() override;
 
   QString Name() const override { return QStringLiteral("linux"); }
+  // Under Phosh (squeekboard, or Stevia: both serve sm.puri.OSK0), the app shows the on-screen
+  // keyboard itself while a text field has the focus, and Qt's text input stays off (main.cpp).
+  static bool ShowsKeyboardItself();
   void SetKeepDisplayOn(bool keep_on) override;
   void vibrate(int duration_ms) override;
   bool CanRestart() const override { return true; }
@@ -37,10 +40,13 @@ public slots:
 
 private slots:
   void OnScreenSaverActive(bool active);
+  void UpdateKeyboard();
 
 private:
   uint m_inhibit_cookie = 0;
   bool m_inhibited = false;
   bool m_locked = false;
   bool m_vibrate_failed = false;
+  bool m_keyboard_shown = false;  // by UpdateKeyboard, through sm.puri.OSK0
+  QObject* m_keyboard_window = nullptr;  // the focus window UpdateKeyboard last saw
 };

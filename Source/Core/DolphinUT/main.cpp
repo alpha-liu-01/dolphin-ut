@@ -44,6 +44,7 @@
 #include "Core/AchievementManager.h"
 #include "DolphinUT/PlatformIntegration.h"
 #ifdef DOLPHIN_UT_PLATFORM_LINUX
+#include "DolphinUT/FreedesktopIntegration.h"
 #include "DolphinUT/LomiriCompat.h"
 #endif
 #include <OptionParser.h>
@@ -153,11 +154,17 @@ int main(int argc, char** argv)
   // scale factor on top of that scales everything twice (docs/ut-port/stage3.1-library.md).
   UseOpenGLES();
 #ifdef DOLPHIN_UT_PLATFORM_LINUX
-  // Droidian's session sets QT_IM_MODULE=textinputv3, a Qt 5 plugin (qt5-text-input-v3). Qt 6 takes
-  // it as a request for a client-side input context plugin, finds none, and is left without any:
-  // squeekboard never opened for the library's search (docs/linux-mobile/stage4-game-window.md).
-  // Qt 6's Wayland plugin speaks text-input-v3 itself when asked for "wayland".
-  if (const QByteArray module = qgetenv("QT_IM_MODULE"); module == "textinputv3")
+  // The on-screen keyboard (docs/linux-mobile/stage4-game-window.md, stage6-input.md). Under Phosh,
+  // Qt's own text input is left off ("none": Qt then binds no text-input-v3 and uses its local
+  // compose context): QtWayland 6.8's text-input-v3 enables every surface that gets the keyboard
+  // focus, text field or not, so squeekboard came up over the game and with it Phosh's top bar.
+  // FreedesktopIntegration shows and hides the keyboard itself (squeekboard's sm.puri.OSK0), which
+  // then types through the virtual-keyboard protocol, as plain key presses. Elsewhere (Plasma
+  // Mobile shows its keyboard only through text-input), Qt's text input: Droidian's session names
+  // "textinputv3", a Qt 5 plugin that Qt 6 cannot load, so that becomes "wayland".
+  if (FreedesktopIntegration::ShowsKeyboardItself())
+    qputenv("QT_IM_MODULE", "none");
+  else if (const QByteArray module = qgetenv("QT_IM_MODULE"); module == "textinputv3")
     qputenv("QT_IM_MODULE", "wayland");
 #endif
 

@@ -11,6 +11,10 @@ B.TextField {
     property bool hasClearButton: false
     readonly property bool lomiriCompatFillDialog: true
 
+    // Qt Quick lets a hidden field keep the keyboard focus (LibraryPage's search, once its header is
+    // hidden): give it up, so that the on-screen keyboard goes too (docs/linux-mobile/stage6-input.md).
+    onVisibleChanged: if (!visible && activeFocus) focus = false
+
     implicitWidth: units.gu(25)
     implicitHeight: units.gu(4.5)
     font.pixelSize: units.dp(14)

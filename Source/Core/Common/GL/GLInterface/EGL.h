@@ -44,6 +44,11 @@ protected:
 
   EGLConfig m_config;
   bool m_supports_surfaceless = false;
+  // Whether this context may eglTerminate its display when it goes. Not when the display belongs to
+  // the window system's other users in the process: on Wayland, eglGetDisplay(wl_display) gives the
+  // toolkit's own EGLDisplay (Qt's), and terminating it broke the toolkit's next window surface. A
+  // member, not a virtual function: DestroyContext runs from the base class's destructor.
+  bool m_owns_display = true;
   std::vector<int> m_attribs;
 
   EGLSurface m_egl_surface = EGL_NO_SURFACE;

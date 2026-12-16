@@ -22,6 +22,12 @@ public:
 
   void SetOverlay(TouchOverlay* overlay);
 
+  // Another window of the app was fullscreen over this one (the library: settings over the game).
+  // phoc keeps one fullscreen window per output and, once that one is unmapped, none: this window
+  // keeps its fullscreen state but is no longer fitted to the screen when it turns. Ask for
+  // fullscreen again, as the window that already is (GameWindow.cpp).
+  void RefreshFullscreen();
+
 
   // The window's size in device pixels, from the platform window. Computing it as logical size
   // times the device pixel ratio is off by a pixel or two with a fractional QT_SCALE_FACTOR.
@@ -62,6 +68,7 @@ private:
   // Lomiri sometimes leaves the fullscreen window at the size without its top panel (stage 5):
   // after an app switch, and at the first start of an app it manages. Ask again if so.
   void CheckFullscreen();
+  void RefreshFullscreenNow();
   // Works out m_buffer_rotation again (the screen turned, or the window resized); true if it changed.
   bool UpdateBufferRotation();
   // Sets m_buffer_rotation as the surface's buffer transform (SetContentOrientation only).
