@@ -125,7 +125,8 @@
       0,
       512,
       1024
-     ]
+     ],
+     "visibleIf": "Virtual.CPU_BOOST_AVAILABLE"
     },
     {
      "type": "choice",

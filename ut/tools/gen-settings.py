@@ -382,7 +382,9 @@ insert_after("CONFIG_GENERAL", lambda i: i.get("setting") == "BooleanSetting.MAI
     "type": "choice", "setting": "Virtual.CPU_BOOST", "title": "CPU Boost",
     "description": "Keeps the CPU clocked up while a game runs (the phone has no game mode). "
                    "Maximum doubled the speed of demanding games in testing.",
-    "entries": ["Off", "Medium", "Maximum"], "values": [0, 512, 1024]})
+    "entries": ["Off", "Medium", "Maximum"], "values": [0, 512, 1024],
+    # Linux phones (stage 7): hidden where the kernel has no uclamp (CpuBoost::Available()).
+    "visibleIf": "Virtual.CPU_BOOST_AVAILABLE"})
 # Stage 7: clock ceilings while a game runs (CpuClocks.h), only on phones whose port offers them.
 virtual("Virtual.CPU_CLOCKS", "int", 0)
 virtual("Virtual.CPU_CLOCKS_CUSTOM", "int", 60)

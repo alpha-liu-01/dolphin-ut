@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <thread>
 
+#include <sched.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -95,6 +97,34 @@ void AskService(int util_min, const QList<uint>& tids,
 }
 }  // namespace
 
+bool Available()
+{
+  static const bool available = [] {
+    int error = 0;
+    std::thread probe([&error] {
+      SchedAttr current{};
+      if (syscall(SYS_sched_getattr, 0, &current, sizeof(current), 0) != 0)
+      {
+        error = errno;
+        return;
+      }
+      SchedAttr attr{};
+      attr.size = sizeof(attr);
+      attr.sched_flags = FLAG_KEEP_POLICY | FLAG_KEEP_PARAMS | FLAG_UTIL_CLAMP_MIN;
+      attr.sched_nice = current.sched_nice;
+      attr.sched_priority = current.sched_priority;
+      attr.sched_util_min = 0;
+      attr.sched_util_max = 1024;
+      if (syscall(SYS_sched_setattr, 0, &attr, 0) != 0)
+        error = errno;
+    });
+    probe.join();
+    // EOPNOTSUPP: built without CONFIG_UCLAMP_TASK. EINVAL: older than 5.3, no such flags.
+    return error != EOPNOTSUPP && error != EINVAL && error != ENOSYS;
+  }();
+  return available;
+}
+
 Result Apply(int util_min, const std::function<void(const QString&)>& log)
 {
   util_min = std::clamp(util_min, 0, 1024);
@@ -106,12 +136,6 @@ Result Apply(int util_min, const std::function<void(const QString&)>& log)
     s_service_logged = false;
   }
 
-  SchedAttr attr{};
-  attr.size = sizeof(attr);
-  attr.sched_flags = FLAG_KEEP_POLICY | FLAG_KEEP_PARAMS | FLAG_UTIL_CLAMP_MIN;
-  attr.sched_util_min = static_cast<std::uint32_t>(util_min);
-  attr.sched_util_max = 1024;
-
   Result result;
   std::set<pid_t> alive;
   QList<uint> refused;
@@ -122,6 +146,26 @@ Result Apply(int util_min, const std::function<void(const QString&)>& log)
     alive.insert(tid);
     if (s_done.contains(tid))
       continue;
+    // The thread's own policy, nice and priority (see CpuBoost.h).
+    SchedAttr current{};
+    if (syscall(SYS_sched_getattr, tid, &current, sizeof(current), 0) != 0)
+      continue;
+    const bool background = current.sched_policy == SCHED_BATCH ||
+                            current.sched_policy == SCHED_IDLE || current.sched_nice > 0;
+    SchedAttr attr{};
+    attr.size = sizeof(attr);
+    attr.sched_flags = FLAG_KEEP_POLICY | FLAG_KEEP_PARAMS | FLAG_UTIL_CLAMP_MIN;
+    attr.sched_nice = current.sched_nice;
+    attr.sched_priority = current.sched_priority;
+    attr.sched_util_min = background ? 0 : static_cast<std::uint32_t>(util_min);
+    attr.sched_util_max = 1024;
+    if (background)
+    {
+      ++result.background;
+      s_done.insert(tid);  // tried once: a background thread is not handed to the service
+      syscall(SYS_sched_setattr, tid, &attr, 0);
+      continue;
+    }
     if (syscall(SYS_sched_setattr, tid, &attr, 0) == 0)
     {
       ++result.direct;

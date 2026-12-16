@@ -494,15 +494,21 @@ void Emulator::OnCoreStateChanged(Core::State state)
   }
 
   // CPU boost (3.0 benchmark, 3.6 setting): on while the game runs, off when paused or stopped.
-  const int boost = state == Core::State::Running ? Config::Get(CpuBoost::UT_CPU_BOOST) : 0;
+  // Not where the kernel has no utilization clamps (stage 7 of docs/linux-mobile/roadmap.md).
+  const int boost = state == Core::State::Running && CpuBoost::Available() ?
+                        Config::Get(CpuBoost::UT_CPU_BOOST) :
+                        0;
   if (boost != m_cpu_boost)
   {
     m_cpu_boost = boost;
     const CpuBoost::Result applied =
         CpuBoost::Apply(boost, [this](const QString& line) { appendLog(line); });
-    appendLog(QStringLiteral("CPU boost %1 (uclamp_min) on %2 threads%3")
+    appendLog(QStringLiteral("CPU boost %1 (uclamp_min) on %2 threads%3%4")
                   .arg(boost)
                   .arg(applied.direct)
+                  .arg(applied.background > 0 ?
+                           QStringLiteral(", %1 background threads left at 0").arg(applied.background) :
+                           QString())
                   .arg(applied.service > 0 ?
                            QStringLiteral(", %1 refused by the kernel and handed to the "
                                           "system's boost service")

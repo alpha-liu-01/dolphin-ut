@@ -291,6 +291,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 **Exit check:** the boost's App Log line shows every thread clamped on Droidian, and the measurement table.
 
+**Done 2026-12-15:** `stage7-cpu.md`. The 5 refused threads were Mesa's background threads (nice 19); they are no longer boosted, and every other thread is clamped. No power profile hold: mobile-power-saver doesn't implement holds, and the performance governors would slow the GPU. The boost hides itself on kernels without uclamp.
+
 ### Stage 8: packaging
 
 **Goal:** an installable app for Debian-based mobile systems (decision 5).

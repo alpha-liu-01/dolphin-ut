@@ -3,7 +3,7 @@
 # test install in ~droidian/dolphin-dev: dmeasure.py NAME SECONDS GAME [ENV=VAL ...] [-- dolphin args]
 # Runs dolphin-ut as droidian for SECONDS with GAME, then reports, over the steady part (after WARM s):
 # the app's perf lines (fps, vps, speed), the GPU's busy share and mean clock (KGSL), and the CPU
-# and Video threads' share of a core.
+# and Video threads' share of a core; stage 7 added each CPU cluster's mean clock.
 import os, re, subprocess, sys, time
 WARM = 15
 name, secs, game = sys.argv[1], float(sys.argv[2]), sys.argv[3]
@@ -37,11 +37,16 @@ def thread_ticks(pid):
     return t
 rd("gpubusy")
 busy = tot = 0; clk = []
+C = "/sys/devices/system/cpu/cpufreq/"
+policies = sorted(d for d in os.listdir(C) if d.startswith("policy"))
+cpuclk = {d: [] for d in policies}
 t_start = time.time(); ticks0 = thread_ticks(pid) if pid else {}
 while time.time() - t_start < secs - WARM:
     time.sleep(0.5)
     b, t = map(int, rd("gpubusy").split()); busy += b; tot += t
     clk.append(int(rd("gpuclk")) // 1000000)
+    for d in policies:
+        cpuclk[d].append(int(open(C + d + "/scaling_cur_freq").read()) // 1000)
 elapsed = time.time() - t_start
 ticks1 = thread_ticks(pid) if pid else {}
 hz = os.sysconf("SC_CLK_TCK")
@@ -59,5 +64,6 @@ print("== %s: %s" % (name, title.group(1).split("| ", 1)[-1] if title else "(no 
 print("   %.1f fps, %.1f vps, %.0f %% speed (%d samples); GPU busy %.1f %% at %d MHz" % (
     avg(4), avg(5), avg(6), len(steady), 100.0 * busy / max(tot, 1), sum(clk) / max(len(clk), 1)))
 print("   threads: " + ", ".join("%s %.0f %%" % (k, v) for v, k in top))
+print("   CPU clocks: " + ", ".join("%s %d MHz" % (d, sum(v) / max(len(v), 1)) for d, v in cpuclk.items()))
 for l in re.findall(r".*(?:GPU driver|UTDECK|rows tall|copying|backend|Vulkan device|failed|Failed).*", text)[:4]:
     print("   " + l.strip()[:160])

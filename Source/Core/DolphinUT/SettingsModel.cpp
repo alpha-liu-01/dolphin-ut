@@ -126,6 +126,8 @@ void AddVirtualSettings(std::map<std::string, Binding>& bindings)
                    [] { return false; }, [](bool) {}};
   };
   bindings["Virtual.CPU_CLOCKS_AVAILABLE"] = read_only([] { return CpuClocks::Available(); });
+  // Linux phones (stage 7 of docs/linux-mobile/roadmap.md): only where the kernel has uclamp.
+  bindings["Virtual.CPU_BOOST_AVAILABLE"] = read_only([] { return CpuBoost::Available(); });
   // The game's screen orientation (stage 4 of docs/linux-mobile/roadmap.md): Lomiri turns the game
   // window itself, so the setting is shown on other Linux shells only.
 #ifdef DOLPHIN_UT_PLATFORM_LINUX
