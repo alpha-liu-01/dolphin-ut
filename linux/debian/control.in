@@ -1,0 +1,28 @@
+Package: dolphin-mobile
+Version: @VERSION@
+Architecture: arm64
+Maintainer: @MAINTAINER@
+Installed-Size: @INSTALLED_SIZE@
+Depends: @SHLIBS@,
+ qt6-wayland,
+ qml6-module-qtquick,
+ qml6-module-qtquick-controls,
+ qml6-module-qtquick-templates,
+ qml6-module-qtquick-window,
+ qml6-module-qtquick-dialogs,
+ qml6-module-qtcore,
+ qml6-module-qt-labs-folderlistmodel
+Recommends: feedbackd
+Section: otherosfs
+Priority: optional
+Homepage: https://github.com/alpha-liu-01/dolphin-ut
+Description: GameCube and Wii emulator for Linux phones, with touch controls
+ Dolphin with a touch frontend for phones running a mobile shell such as
+ Phosh: a game library, on-screen controls, controller and motion support,
+ and the settings of Dolphin's Android app.
+ .
+ It includes Mesa's Turnip Vulkan driver, built to run on Qualcomm Adreno
+ GPUs through the KGSL kernel driver (Halium systems such as Droidian), for
+ use as an alternative to the system's own Vulkan driver.
+ .
+ This is not an official release of the Dolphin Emulator Project.

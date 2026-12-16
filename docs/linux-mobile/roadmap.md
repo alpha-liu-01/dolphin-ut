@@ -309,6 +309,8 @@ Each stage has a goal, steps and an exit check. Later edits add "Implementation 
 
 **Exit check:** the `.deb` installs on a fresh Droidian image and Dolphin starts from Phosh's app grid.
 
+**Built 2026-12-15:** `stage8-packaging.md`. `linux/package-deb.sh` makes `dolphin-mobile_<version>_arm64.deb`; it installs on the phone, and its dependencies resolve on a stock Debian trixie. Starting it from the app grid is the user's check. Flatpak is still to do.
+
 ### Stage 9: mainline devices
 
 **Goal:** the same build on a mainline phone (decision 6).

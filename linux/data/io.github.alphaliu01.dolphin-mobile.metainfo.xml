@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Stage 8 of docs/linux-mobile/roadmap.md: AppStream metadata for software centers (GNOME
+     Software, KDE Discover) and their mobile form factor filters. -->
+<component type="desktop-application">
+  <id>io.github.alphaliu01.dolphin-mobile</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <name>Dolphin</name>
+  <summary>Play GameCube and Wii games, with touch controls</summary>
+  <developer id="io.github.alphaliu01">
+    <name>alpha-liu-01</name>
+  </developer>
+  <description>
+    <p>
+      Dolphin, the GameCube and Wii emulator, with a touch frontend for phones running a mobile
+      shell such as Phosh.
+    </p>
+    <ul>
+      <li>A game library with cover art</li>
+      <li>On-screen controls, and game controllers mapped when they connect</li>
+      <li>The phone's motion sensors as a Wii Remote's</li>
+      <li>The settings of Dolphin's Android app</li>
+      <li>Mesa's Turnip Vulkan driver built in, for Qualcomm Adreno phones on Halium systems</li>
+    </ul>
+    <p>This is not an official release of the Dolphin Emulator Project.</p>
+  </description>
+  <launchable type="desktop-id">io.github.alphaliu01.dolphin-mobile.desktop</launchable>
+  <url type="homepage">https://github.com/alpha-liu-01/dolphin-ut</url>
+  <url type="bugtracker">https://github.com/alpha-liu-01/dolphin-ut/issues</url>
+  <provides>
+    <binary>dolphin-mobile</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>Emulator</category>
+  </categories>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>touch</control>
+    <control>gamepad</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+</component>

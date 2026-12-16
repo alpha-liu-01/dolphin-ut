@@ -1,0 +1,62 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: dolphin-mobile (Dolphin with a touch frontend for Linux phones)
+Source: https://github.com/alpha-liu-01/dolphin-ut
+
+Files: *
+Copyright: Dolphin Emulator Project
+License: GPL-2.0-or-later
+Comment:
+ Most of Dolphin's original source code is licensed under GPLv2+. Part of it is
+ derived from other projects, including the libraries built into the program,
+ under the licenses in /usr/share/doc/dolphin-mobile/LICENSES/; per-file
+ licensing is given by SPDX tags in the source. Overall, in aggregate, the
+ program is compatible with the GPLv3 license (/usr/share/doc/dolphin-mobile/COPYING).
+
+Files: usr/lib/dolphin-mobile/lib/turnip/libvulkan_freedreno.so
+Copyright: The Mesa authors
+License: MIT
+Comment:
+ Mesa's Turnip Vulkan driver, with this project's patches (ut/mesa/patches in
+ the source). Mesa's license text: usr/lib/dolphin-mobile/lib/turnip/licenses/mesa/.
+
+Files: usr/lib/dolphin-mobile/lib/turnip/libvulkan.so.1
+Copyright: The Khronos Group Inc., Valve Corporation, LunarG, Inc.
+License: Apache-2.0
+Comment:
+ The Khronos Vulkan loader, from Ubuntu's libvulkan1 package. Its copyright
+ file: usr/lib/dolphin-mobile/lib/turnip/licenses/vulkan-loader/.
+
+License: GPL-2.0-or-later
+ This program is free software; you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation; either version 2 of the License, or (at your option) any later
+ version.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy of
+ this software and associated documentation files (the "Software"), to deal in
+ the Software without restriction, including without limitation the rights to
+ use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+ of the Software, and to permit persons to whom the Software is furnished to do
+ so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ use this file except in compliance with the License.
+ .
+ On Debian systems, the complete text of the Apache License, Version 2.0 can be
+ found in /usr/share/common-licenses/Apache-2.0.

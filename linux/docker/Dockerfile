@@ -38,5 +38,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libpulse-dev:arm64 libasound2-dev:arm64 libbluetooth-dev:arm64 \
  && rm -rf /var/lib/apt/lists/*
 
+# Stage 8 (linux/package-deb.sh): dpkg-shlibdeps for the .deb's library dependencies. A layer of
+# its own, so adding it kept the layers above.
+RUN apt-get update && apt-get install -y --no-install-recommends dpkg-dev \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY aarch64-linux-gnu.cmake /opt/aarch64-linux-gnu.cmake
 WORKDIR /src
